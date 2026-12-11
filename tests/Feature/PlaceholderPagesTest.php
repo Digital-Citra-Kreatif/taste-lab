@@ -24,7 +24,6 @@ dataset('placeholder_pages', [
     'projects index' => ['/admin/taste/projects', 'Taste/Projects/Index'],
     'projects create' => ['/admin/taste/projects/create', 'Taste/Projects/Create'],
     'project swipe' => ['/admin/taste/projects/demo/swipe', 'Taste/Projects/Swipe'],
-    'project profile' => ['/admin/taste/projects/demo/profile', 'Taste/Projects/Profile'],
     'project create runs' => ['/admin/taste/projects/demo/create', 'Taste/Projects/CreateRuns'],
     'ai usage' => ['/admin/taste/ai/usage', 'Taste/Ai/Usage'],
     'ai call log' => ['/admin/taste/ai/calls', 'Taste/Ai/Calls'],
@@ -50,7 +49,7 @@ it('enforces designer permissions across placeholder pages', function () {
         "/admin/taste/projects/{$project->id}",
         "/admin/taste/projects/{$project->id}/evaluation",
         '/admin/taste/projects/demo/swipe',
-        '/admin/taste/projects/demo/profile',
+        "/admin/taste/projects/{$project->id}/profile",
         '/admin/taste/projects/demo/create',
     ];
 
@@ -76,7 +75,7 @@ it('enforces viewer permissions across placeholder pages', function () {
     $allowed = [
         '/admin/taste/projects',
         "/admin/taste/projects/{$project->id}",
-        '/admin/taste/projects/demo/profile',
+        "/admin/taste/projects/{$project->id}/profile",
         '/admin/taste/projects/demo/create',
     ];
 

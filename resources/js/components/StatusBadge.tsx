@@ -1,4 +1,5 @@
 import { Badge } from '@imajiner/admin-sdk/ui';
+import type { ProfileStatus } from '@/types/profile.ts';
 import type { ProjectStatus, SessionStatus } from '@/types/projects.ts';
 
 const PROJECT_STATUS_META: Record<ProjectStatus, { label: string; variant: 'secondary' | 'warning' | 'default' | 'success' | 'outline' }> = {
@@ -15,6 +16,12 @@ const SESSION_STATUS_META: Record<SessionStatus, { label: string; variant: 'warn
     archived: { label: 'Archived', variant: 'secondary' },
 };
 
+const PROFILE_STATUS_META: Record<ProfileStatus, { label: string; variant: 'warning' | 'success' | 'secondary' }> = {
+    draft: { label: 'Draft', variant: 'warning' },
+    confirmed: { label: 'Confirmed', variant: 'success' },
+    superseded: { label: 'Superseded', variant: 'secondary' },
+};
+
 export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
     const meta = PROJECT_STATUS_META[status];
 
@@ -23,6 +30,12 @@ export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
 
 export function SessionStatusBadge({ status }: { status: SessionStatus }) {
     const meta = SESSION_STATUS_META[status];
+
+    return <Badge variant={meta.variant}>{meta.label}</Badge>;
+}
+
+export function ProfileStatusBadge({ status }: { status: ProfileStatus }) {
+    const meta = PROFILE_STATUS_META[status];
 
     return <Badge variant={meta.variant}>{meta.label}</Badge>;
 }
