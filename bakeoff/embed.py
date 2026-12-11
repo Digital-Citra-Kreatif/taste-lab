@@ -174,6 +174,14 @@ def main() -> int:
                 for k, v in entry["models"].items()
             )
             print(f"[EMBED] {site['id']}/30 {slug:16s} {st} spend=${total_spend():.4f}", flush=True)
+            fatal = [
+                v.get("error", "")
+                for v in entry["models"].values()
+                if not v.get("ok") and ("402" in v.get("error", "") or "budget cap" in v.get("error", "").lower())
+            ]
+            if fatal:
+                print(f"[STOP] Fatal credit/budget error on {slug}: {fatal[0]}", flush=True)
+                return 1
 
     # Evaluate against both curated expected_visual_style and Opus consensus visual_style
     expected_labels = {s["slug"]: s["expected_visual_style"] for s in sites}

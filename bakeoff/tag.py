@@ -307,7 +307,7 @@ def compute_metrics(results: dict[str, Any], truth: dict[str, Any]) -> dict[str,
             any_hit = 0
             for slug in ok_sites:
                 t = truth.get(slug)
-                if not t:
+                if not t or "reconciled" not in t:
                     continue
                 pred = results[slug]["models"][m]["answers"].get(k, {}).get("choice")
                 pa = t["pass_a"]["labels"].get(k)
@@ -332,7 +332,7 @@ def compute_metrics(results: dict[str, Any], truth: dict[str, Any]) -> dict[str,
             certain_errs = []
             for slug in ok_sites:
                 t = truth.get(slug)
-                if not t:
+                if not t or "reconciled" not in t:
                     continue
                 pred = results[slug]["models"][m]["answers"].get(k, {}).get("score")
                 gt = t["reconciled"]["consensus"].get(k)
@@ -357,7 +357,7 @@ def compute_metrics(results: dict[str, Any], truth: dict[str, Any]) -> dict[str,
             hits = []
             for slug in ok_sites:
                 t = truth.get(slug)
-                if not t:
+                if not t or "reconciled" not in t:
                     continue
                 if t["reconciled"]["uncertain"].get(k):
                     continue
@@ -380,7 +380,7 @@ def compute_metrics(results: dict[str, Any], truth: dict[str, Any]) -> dict[str,
         cal_data: list[tuple[float, int]] = []
         for slug in ok_sites:
             t = truth.get(slug)
-            if not t:
+            if not t or "reconciled" not in t:
                 continue
             ans_map = results[slug]["models"][m]["answers"]
             for attr in CHOICE_ATTRIBUTES:
@@ -423,22 +423,16 @@ def compute_metrics(results: dict[str, Any], truth: dict[str, Any]) -> dict[str,
 
         lats = [results[s]["models"][m]["latency_s"] for s in ok_sites]
         costs = [results[s]["models"][m]["cost_usd"] for s in ok_sites]
+        choice_vals = [v["top1_acc"] for v in choice_stats.values() if v["top1_acc"] is not None]
+        score_vals = [v["mae"] for v in score_stats.values() if v["mae"] is not None]
         summary[m] = {
             "ok_count": len(ok_sites),
             "total_sites": len(results),
             "mean_latency_s": round(sum(lats) / len(lats), 3) if lats else None,
             "total_cost_usd": round(sum(costs), 6),
             "cost_per_1k_usd": round((sum(costs) / len(ok_sites)) * 1000, 3) if ok_sites else None,
-            "mean_choice_top1_acc": round(
-                sum(v["top1_acc"] for v in choice_stats.values() if v["top1_acc"] is not None)
-                / sum(1 for v in choice_stats.values() if v["top1_acc"] is not None),
-                4,
-            ) if choice_stats else None,
-            "mean_score_mae": round(
-                sum(v["mae"] for v in score_stats.values() if v["mae"] is not None)
-                / sum(1 for v in score_stats.values() if v["mae"] is not None),
-                4,
-            ) if score_stats else None,
+            "mean_choice_top1_acc": round(sum(choice_vals) / len(choice_vals), 4) if choice_vals else None,
+            "mean_score_mae": round(sum(score_vals) / len(score_vals), 4) if score_vals else None,
             "overall_tag_brier": round(sum(all_briers) / len(all_briers), 4) if all_briers else None,
             "ece": round(ece, 4) if cal_data else None,
             "calibration": calibration,
@@ -496,6 +490,14 @@ def main() -> int:
                 for k, v in entry["models"].items()
             )
             print(f"[TAG] {site['id']}/30 {slug:16s} {status_str} spend=${total_spend():.4f}", flush=True)
+            fatal = [
+                v.get("error", "")
+                for v in entry["models"].values()
+                if not v.get("ok") and ("402" in v.get("error", "") or "budget cap" in v.get("error", "").lower())
+            ]
+            if fatal:
+                print(f"[STOP] Fatal credit/budget error on {slug}: {fatal[0]}", flush=True)
+                return 1
 
     if truth:
         metrics = compute_metrics(results, truth)

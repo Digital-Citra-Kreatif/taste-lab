@@ -6,9 +6,8 @@ import argparse
 import csv
 import json
 import sys
-import time
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
 from typing import Any
 
 from lib import (
@@ -26,6 +25,7 @@ from taxonomy import CHOICE_ATTRIBUTES, QUALITY_QUESTIONS, SCORE_ATTRIBUTES, TAG
 MODEL = "anthropic/claude-opus-5.5"
 OUT_JSON = RESULTS_DIR / "reference_labels.json"
 OUT_CSV = ROOT / "labels-for-owner.csv"
+_FILE_LOCK = threading.Lock()
 
 
 def _schema_block(reverse_groups: bool = False) -> str:
@@ -113,7 +113,6 @@ def normalize_labels(raw: dict[str, Any]) -> dict[str, Any]:
         val = str(raw.get(k, "")).strip()
         opts = list(a["criteria"].keys())
         if val not in opts:
-            # case-insensitive fallback match
             low = {o.lower(): o for o in opts}
             val = low.get(val.lower(), val)
         out[k] = val
@@ -263,10 +262,44 @@ def write_owner_csv(sites: list[dict[str, str]], results: dict[str, Any]) -> Non
             writer.writerow(row)
 
 
+def print_summary(results: dict[str, Any]) -> None:
+    completed = [r for r in results.values() if "reconciled" in r]
+    n = len(completed)
+    print(f"\n=== REFERENCE LABELS SUMMARY ({n} completed sites) ===")
+    if not n:
+        return
+    for attr in CHOICE_ATTRIBUTES:
+        k = attr["key"]
+        agree = sum(1 for r in completed if not r["reconciled"]["uncertain"].get(k))
+        print(f"  choice {k:16s}: {agree}/{n} ({100 * agree / n:.1f}%)")
+    for attr in SCORE_ATTRIBUTES:
+        k = attr["key"]
+        exact = sum(1 for r in completed if not r["reconciled"]["uncertain"].get(k))
+        within1 = sum(
+            1
+            for r in completed
+            if r["pass_a"]["labels"].get(k) is not None
+            and r["pass_b"]["labels"].get(k) is not None
+            and abs(r["pass_a"]["labels"][k] - r["pass_b"]["labels"][k]) <= 1
+        )
+        print(f"  score  {k:16s}: exact={exact}/{n} ({100 * exact / n:.1f}%) within_1={within1}/{n}")
+    tag_agree = [
+        sum(1 for r in completed if not r["reconciled"]["uncertain"].get(a["key"])) / n
+        for a in TAG_ATTRIBUTES + QUALITY_QUESTIONS
+    ]
+    print(f"  tags+quality mean agreement: {100 * sum(tag_agree) / len(tag_agree):.1f}%")
+
+
+def save_results(results: dict[str, Any]) -> None:
+    with _FILE_LOCK:
+        OUT_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--slug", help="Run only one site")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--eval-only", action="store_true", help="Print summary and write CSV from disk without API calls")
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
 
@@ -275,49 +308,81 @@ def main() -> int:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     results: dict[str, Any] = json.loads(OUT_JSON.read_text()) if OUT_JSON.exists() else {}
 
-    targets = [s for s in sites if not args.slug or s["slug"] == args.slug]
+    if not args.eval_only:
+        targets = [s for s in sites if not args.slug or s["slug"] == args.slug]
 
-    def process_one(site: dict[str, str]) -> tuple[str, dict[str, Any]]:
-        slug = site["slug"]
-        m = manifest["sites"].get(slug)
-        if not m or m.get("error"):
-            raise RuntimeError(f"Missing capture for {slug}")
-        fold_path = CAPTURES_DIR / m["files"]["fold_png"]
-        fold_url = image_to_data_url(fold_path, fmt="jpeg", jpeg_quality=88)
+        def process_one(site: dict[str, str]) -> tuple[str, dict[str, Any]]:
+            slug = site["slug"]
+            m = manifest["sites"].get(slug)
+            if not m or m.get("error"):
+                raise RuntimeError(f"Missing capture for {slug}")
+            fold_path = CAPTURES_DIR / m["files"]["fold_png"]
+            fold_url = image_to_data_url(fold_path, fmt="jpeg", jpeg_quality=88)
 
-        pa = call_opus(site, fold_url, "A", 0.0)
-        pb = call_opus(site, fold_url, "B", 0.3)
-        rec = reconcile(pa["labels"], pb["labels"])
-        return slug, {
-            "id": int(site["id"]),
-            "slug": slug,
-            "name": site["name"],
-            "url": site["url"],
-            "expected_visual_style": site["expected_visual_style"],
-            "pass_a": pa,
-            "pass_b": pb,
-            "reconciled": rec,
-        }
-
-    todo = [s for s in targets if args.force or s["slug"] not in results]
-    if todo:
-        with ThreadPoolExecutor(max_workers=args.workers) as pool:
-            futs = {pool.submit(process_one, s): s for s in todo}
-            for fut in as_completed(futs):
-                s = futs[fut]
-                slug, entry = fut.result()
-                results[slug] = entry
-                OUT_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-                rec = entry["reconciled"]
-                print(
-                    f"[LABEL] {slug:16s} style={entry['pass_a']['labels']['visual_style']} / "
-                    f"{entry['pass_b']['labels']['visual_style']} "
-                    f"uncertain={len(rec['uncertain_keys'])} spend=${total_spend():.4f}",
-                    flush=True,
+            with _FILE_LOCK:
+                entry = dict(
+                    results.get(
+                        slug,
+                        {
+                            "id": int(site["id"]),
+                            "slug": slug,
+                            "name": site["name"],
+                            "url": site["url"],
+                            "expected_visual_style": site["expected_visual_style"],
+                        },
+                    )
                 )
 
+            if args.force or "pass_a" not in entry:
+                entry["pass_a"] = call_opus(site, fold_url, "A", 0.0)
+                with _FILE_LOCK:
+                    results[slug] = entry
+                    OUT_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+
+            if args.force or "pass_b" not in entry:
+                entry["pass_b"] = call_opus(site, fold_url, "B", 0.3)
+                with _FILE_LOCK:
+                    results[slug] = entry
+                    OUT_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+
+            entry["reconciled"] = reconcile(entry["pass_a"]["labels"], entry["pass_b"]["labels"])
+            with _FILE_LOCK:
+                results[slug] = entry
+                OUT_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+            return slug, entry
+
+        todo = [
+            s
+            for s in targets
+            if args.force or "reconciled" not in results.get(s["slug"], {})
+        ]
+        errors = []
+        if todo:
+            with ThreadPoolExecutor(max_workers=args.workers) as pool:
+                futs = {pool.submit(process_one, s): s for s in todo}
+                for fut in as_completed(futs):
+                    s = futs[fut]
+                    try:
+                        slug, entry = fut.result()
+                        rec = entry["reconciled"]
+                        print(
+                            f"[LABEL] {slug:16s} style={entry['pass_a']['labels']['visual_style']} / "
+                            f"{entry['pass_b']['labels']['visual_style']} "
+                            f"uncertain={len(rec['uncertain_keys'])} spend=${total_spend():.4f}",
+                            flush=True,
+                        )
+                    except Exception as e:
+                        errors.append((s["slug"], str(e)))
+                        print(f"[ERR] {s['slug']}: {e}", file=sys.stderr, flush=True)
+
+        write_owner_csv(sites, results)
+        print_summary(results)
+        print(f"Wrote {OUT_CSV} and {OUT_JSON}. Total spend=${total_spend():.4f}")
+        return 1 if errors else 0
+
     write_owner_csv(sites, results)
-    print(f"Wrote {OUT_CSV} and {OUT_JSON}. Total spend=${total_spend():.4f}")
+    print_summary(results)
+    print(f"Wrote {OUT_CSV} from disk ({len(results)} entries).")
     return 0
 
 

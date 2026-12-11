@@ -276,6 +276,7 @@ def main() -> int:
     parser.add_argument("--slug", help="Run only one site")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--judge-only", action="store_true")
+    parser.add_argument("--eval-only", action="store_true", help="Print summary from disk without API calls")
     args = parser.parse_args()
 
     sites = load_sites()
@@ -285,39 +286,74 @@ def main() -> int:
 
     targets = [s for s in sites if not args.slug or s["slug"] == args.slug]
 
-    for site in targets:
-        slug = site["slug"]
-        m = manifest["sites"].get(slug)
-        if not m or m.get("error"):
-            print(f"[SKIP] {slug}: missing capture")
-            continue
+    if not args.eval_only:
+        for site in targets:
+            slug = site["slug"]
+            m = manifest["sites"].get(slug)
+            if not m or m.get("error"):
+                print(f"[SKIP] {slug}: missing capture")
+                continue
 
-        fold_url = image_to_data_url(CAPTURES_DIR / m["files"]["fold_png"], fmt="jpeg", max_width=1280, jpeg_quality=85)
-        full_url = image_to_data_url(CAPTURES_DIR / m["files"]["full_png"], fmt="jpeg", max_width=900, max_height=3600, jpeg_quality=80)
-
-        entry = results.setdefault(slug, {"models": {}, "judge": None})
-        if not args.judge_only:
-            # Run paid models in parallel, :free sequentially with small breather to observe real rate limits cleanly
-            paid_models = [cm for cm in CANDIDATE_MODELS if ":free" not in cm and (args.force or cm not in entry["models"])]
-            if paid_models:
-                with ThreadPoolExecutor(max_workers=3) as pool:
-                    futs = {pool.submit(run_candidate, site, cm, fold_url, full_url): cm for cm in paid_models}
-                    for fut in as_completed(futs):
-                        cm = futs[fut]
-                        entry["models"][cm] = fut.result()
-
+            entry = results.setdefault(slug, {"models": {}, "judge": None})
+            paid_models = [
+                cm
+                for cm in CANDIDATE_MODELS
+                if ":free" not in cm
+                and (args.force or not entry["models"].get(cm, {}).get("ok"))
+            ]
             free_model = "meta/muse-ember-1.1:free"
-            if args.force or free_model not in entry["models"]:
-                entry["models"][free_model] = run_candidate(site, free_model, fold_url, full_url)
-                time.sleep(1.5)
+            need_free = args.force or not entry["models"].get(free_model, {}).get("ok")
+            need_judge = (
+                args.force
+                or not entry.get("judge")
+                or entry["judge"].get("skipped")
+                or not entry["judge"].get("scores")
+            )
 
-            OUT_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+            if not args.judge_only and not paid_models and not need_free and not need_judge:
+                print(f"[SKIP] {slug} (already described & judged)")
+                continue
+            if args.judge_only and not need_judge:
+                print(f"[SKIP] {slug} (already judged)")
+                continue
 
-        if args.force or not entry.get("judge"):
-            entry["judge"] = judge_site(site, fold_url, full_url, entry["models"])
-            OUT_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+            fold_url = image_to_data_url(CAPTURES_DIR / m["files"]["fold_png"], fmt="jpeg", max_width=1280, jpeg_quality=85)
+            full_url = image_to_data_url(CAPTURES_DIR / m["files"]["full_png"], fmt="jpeg", max_width=900, max_height=3600, jpeg_quality=80)
 
-        print(f"[DESCRIBE] {site['id']}/30 {slug:16s} spend=${total_spend():.4f}", flush=True)
+            if not args.judge_only:
+                if paid_models:
+                    with ThreadPoolExecutor(max_workers=3) as pool:
+                        futs = {pool.submit(run_candidate, site, cm, fold_url, full_url): cm for cm in paid_models}
+                        for fut in as_completed(futs):
+                            cm = futs[fut]
+                            entry["models"][cm] = fut.result()
+
+                if need_free:
+                    entry["models"][free_model] = run_candidate(site, free_model, fold_url, full_url)
+                    time.sleep(1.5)
+
+                OUT_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+
+            if need_judge:
+                try:
+                    entry["judge"] = judge_site(site, fold_url, full_url, entry["models"])
+                    OUT_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+                except Exception as e:
+                    print(f"[ERR] judge {slug}: {e}", flush=True)
+                    if "402" in str(e) or "budget cap" in str(e).lower():
+                        return 1
+
+            # Stop early if any candidate hit 402 or budget cap
+            fatal = [
+                v.get("error", "")
+                for v in entry["models"].values()
+                if not v.get("ok") and ("402" in v.get("error", "") or "budget cap" in v.get("error", "").lower())
+            ]
+            if fatal:
+                print(f"[STOP] Fatal credit/budget error on {slug}: {fatal[0]}", flush=True)
+                return 1
+
+            print(f"[DESCRIBE] {site['id']}/30 {slug:16s} spend=${total_spend():.4f}", flush=True)
 
     # Print summary
     print("\n=== DESCRIPTION BAKE-OFF SUMMARY ===")
