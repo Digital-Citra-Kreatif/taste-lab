@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Events\Taste\SessionConcluded;
+use App\Listeners\Taste\QueueProfileGeneration;
 use App\Models\Taste\Design;
 use App\Models\Taste\DesignAttribute;
 use App\Models\Taste\DesignCapture;
@@ -14,6 +16,7 @@ use App\Policies\Taste\ProjectPolicy;
 use App\Services\Taste\Contracts\SessionInitializer;
 use App\Services\Taste\Evaluation\LibraryStatsRepository;
 use App\Services\Taste\EvaluationSessionInitializer;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use TasteLab\Curation\Contracts\CurationActions;
@@ -39,6 +42,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::policy(Project::class, ProjectPolicy::class);
+        Event::listen(SessionConcluded::class, QueueProfileGeneration::class);
 
         $invalidateLibraryStats = function (): void {
             $this->app->make(LibraryStatsRepository::class)->invalidate();
