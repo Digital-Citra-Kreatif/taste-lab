@@ -135,7 +135,7 @@ Internal staff only, using Sunrice admin accounts.
 | **Designer** | Create projects; run, reset and review evaluations; run Create; see the library (read-only); flag designs. |
 | **Viewer** | Read projects, profiles and generations. |
 
-Use Sunrice admin's permission system. Permissions: `taste.library.manage`, `taste.taxonomy.manage`, `taste.projects.manage`, `taste.projects.view`, `taste.create.run`, `taste.settings.manage`.
+Use Sunrice admin's permission system. Permissions: `taste.library.view`, `taste.library.manage`, `taste.taxonomy.manage`, `taste.projects.manage`, `taste.projects.view`, `taste.create.run`, `taste.settings.manage`.
 
 **Client swiping** (a link for a client to swipe without an account) is out of v1, but the session model MUST NOT assume the swiper is a staff user: `evaluation_sessions.swiper_type` / `swiper_id` are polymorphic so a guest token can be added later.
 
