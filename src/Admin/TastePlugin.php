@@ -16,6 +16,7 @@ use TasteLab\Admin\Http\Controllers\Library\LibraryCoverageController;
 use TasteLab\Admin\Http\Controllers\Library\LibraryDesignsController;
 use TasteLab\Admin\Http\Controllers\Library\LibraryReviewQueueController;
 use TasteLab\Admin\Http\Controllers\Library\LibrarySourcesController;
+use TasteLab\Admin\Http\Controllers\ProjectProfilesController;
 use TasteLab\Admin\Http\Controllers\ProjectsController;
 use TasteLab\Admin\Http\Controllers\ProjectSessionsController;
 use TasteLab\Admin\Http\Controllers\TasteAiCallsController;
@@ -166,12 +167,34 @@ final class TastePlugin extends BasePlugin
 
                     Route::get('projects/{project}/swipe', [TastePlaceholderController::class, 'projectsSwipe'])
                         ->name('projects.swipe');
+
+                    Route::post('projects/{project}/profile/generate', [ProjectProfilesController::class, 'generate'])
+                        ->name('projects.profile.generate');
+                    Route::put('projects/{project}/profiles/{profile}/overrides', [ProjectProfilesController::class, 'upsertOverride'])
+                        ->name('projects.profiles.overrides.upsert');
+                    Route::delete('projects/{project}/profiles/{profile}/overrides/{feature}', [ProjectProfilesController::class, 'destroyOverride'])
+                        ->name('projects.profiles.overrides.destroy');
+                    Route::put('projects/{project}/profiles/{profile}/moodboard', [ProjectProfilesController::class, 'updateMoodboard'])
+                        ->name('projects.profiles.moodboard');
+                    Route::put('projects/{project}/profiles/{profile}/narrative', [ProjectProfilesController::class, 'updateNarrative'])
+                        ->name('projects.profiles.narrative');
+                    Route::put('projects/{project}/profiles/{profile}/notes', [ProjectProfilesController::class, 'updateNotes'])
+                        ->name('projects.profiles.notes');
+                    Route::post('projects/{project}/profiles/{profile}/regenerate', [ProjectProfilesController::class, 'regenerate'])
+                        ->name('projects.profiles.regenerate');
+                    Route::post('projects/{project}/profiles/{profile}/refine', [ProjectProfilesController::class, 'refine'])
+                        ->name('projects.profiles.refine');
+                    Route::post('projects/{project}/profiles/{profile}/confirm', [ProjectProfilesController::class, 'confirm'])
+                        ->name('projects.profiles.confirm');
+                    Route::post('projects/{project}/profiles/{profile}/branch', [ProjectProfilesController::class, 'branch'])
+                        ->name('projects.profiles.branch');
                 });
 
                 Route::middleware('can:'.Permissions::PROJECTS_VIEW)->group(function (): void {
                     Route::get('projects', [ProjectsController::class, 'index'])->name('projects.index');
                     Route::get('projects/{project}', [ProjectsController::class, 'show'])->name('projects.show');
-                    Route::get('projects/{project}/profile', [TastePlaceholderController::class, 'projectsProfile'])->name('projects.profile');
+                    Route::get('projects/{project}/profile', [ProjectProfilesController::class, 'index'])->name('projects.profile');
+                    Route::get('projects/{project}/profiles/{profile}', [ProjectProfilesController::class, 'show'])->name('projects.profiles.show');
                     Route::get('projects/{project}/create', [TastePlaceholderController::class, 'projectsCreateRuns'])->name('projects.create-runs');
                 });
 
