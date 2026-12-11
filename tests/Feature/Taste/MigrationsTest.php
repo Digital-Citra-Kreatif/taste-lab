@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schema;
 
-it('creates all SPEC section 12 tables except taste_ai_calls with expected columns', function () {
+it('creates all SPEC section 12 tables with expected columns', function () {
     $tables = [
         'taste_sources' => ['id', 'name', 'kind', 'config', 'active', 'last_crawled_at'],
         'taste_crawl_runs' => ['id', 'source_id', 'status', 'stats', 'started_at', 'finished_at', 'error'],
@@ -19,6 +19,7 @@ it('creates all SPEC section 12 tables except taste_ai_calls with expected colum
         'taste_profiles' => ['id', 'project_id', 'session_id', 'version', 'status', 'export', 'writer_output', 'narrative_md', 'narrative_edited', 'overrides', 'effective_weights', 'pinned_design_ids', 'excluded_design_ids', 'notes', 'confirmed_by', 'confirmed_at'],
         'taste_generations' => ['id', 'project_id', 'profile_id', 'kind', 'parent_id', 'status', 'reference_ids', 'trait_map', 'output', 'html_path', 'screenshots', 'clone_check', 'tier', 'model', 'cost_usd', 'error'],
         'taste_swipes' => ['id', 'session_id', 'design_id', 'generation_id', 'round', 'position', 'verdict', 'chips', 'comment', 'parsed_signals', 'dwell_ms', 'expanded', 'viewed_mobile', 'predicted_p', 'posterior_before', 'undone_at'],
+        'taste_ai_calls' => ['id', 'task', 'scope', 'tier', 'provider', 'model', 'attempt', 'success', 'error_class', 'input_tokens', 'output_tokens', 'cost_usd', 'latency_ms', 'related_type', 'related_id', 'project_id', 'uncalibrated', 'prompt_body', 'response_body'],
         'taste_settings' => ['id', 'key', 'value'],
     ];
 
@@ -27,11 +28,11 @@ it('creates all SPEC section 12 tables except taste_ai_calls with expected colum
         expect(Schema::hasColumns($table, $columns))->toBeTrue("Expected table {$table} to have columns: ".implode(', ', $columns));
     }
 
-    expect(Schema::hasTable('taste_ai_calls'))->toBeFalse();
+    expect(Schema::hasTable('notifications'))->toBeTrue();
 });
 
 it('rolls back and re-runs all taste migrations cleanly on SQLite', function () {
-    $exitDown = Artisan::call('migrate:rollback', ['--step' => 13]);
+    $exitDown = Artisan::call('migrate:rollback', ['--step' => 15]);
     expect($exitDown)->toBe(0);
 
     foreach ([
@@ -48,6 +49,8 @@ it('rolls back and re-runs all taste migrations cleanly on SQLite', function () 
         'taste_generations',
         'taste_swipes',
         'taste_settings',
+        'taste_ai_calls',
+        'notifications',
     ] as $table) {
         expect(Schema::hasTable($table))->toBeFalse("Expected {$table} to be dropped on rollback");
     }
@@ -56,5 +59,7 @@ it('rolls back and re-runs all taste migrations cleanly on SQLite', function () 
     expect($exitUp)->toBe(0);
 
     expect(Schema::hasTable('taste_sources'))->toBeTrue()
-        ->and(Schema::hasTable('taste_swipes'))->toBeTrue();
+        ->and(Schema::hasTable('taste_swipes'))->toBeTrue()
+        ->and(Schema::hasTable('taste_ai_calls'))->toBeTrue()
+        ->and(Schema::hasTable('notifications'))->toBeTrue();
 });

@@ -1,0 +1,31 @@
+id,slug,name,url,expected_visual_style,gallery_source,why_chosen
+1,snohetta,Snohetta,https://www.snohetta.com,minimal,Httpster,Restrained architectural studio layout with generous whitespace and quiet minimalism
+2,niallhodson,Niall Hodson Photography,https://niallhodsonphotography.com,minimal,Minimal Gallery,Clean photography portfolio emphasizing airy whitespace and subtle grid navigation
+3,halaska,Halaska,https://halaska.com,minimal,Minimal Gallery,Minimalist studio showcase with stripped-back typography and calm negative space
+4,visualjournal,Visual Journal,https://visualjournal.it,editorial,Httpster,Graphic design and visual culture publication with crisp editorial cadence
+5,itsnicethat,It's Nice That,https://www.itsnicethat.com,editorial,Siteinspire / Awwwards,Visual arts editorial magazine with strong typographic hierarchy and article cards
+6,kinfolk,Kinfolk,https://www.kinfolk.com,editorial,Siteinspire / Minimal Gallery,Slow-living editorial magazine pairing refined serif headlines with calm pacing
+7,livesurface,LiveSurface,https://www.livesurface.com,swiss/grid,Httpster,Strict modular Swiss grid with crisp hairline rules and technical clarity
+8,theindex,The Index,https://theindex.website,swiss/grid,Httpster,Disciplined Swiss index and catalogue grid layout with tabular metadata
+9,counterprint,Counter-Print,https://www.counter-print.co.uk,swiss/grid,Httpster,Independent design bookshop arranged in a rigid structural Swiss grid
+10,developments,Developments Media,https://developments.media,brutalist,Httpster,Raw functionalist brutalist layout with exposed structure and utilitarian type
+11,indexspace,Index Space,https://www.index-space.org,brutalist,Httpster,Stark monochrome brutalist aesthetic with heavy rules and unpolished raw layout
+12,stripe,Stripe,https://stripe.com,corporate-clean,Land-book / Godly,Benchmark clean fintech SaaS homepage with crisp hierarchy and polished sections
+13,vercel,Vercel,https://vercel.com,corporate-clean,Land-book / Godly,Clean developer platform homepage using structured grid lines and high clarity
+14,enode,Enode,https://enode.com,corporate-clean,Minimal Gallery,Clean enterprise energy SaaS with structured technical diagrams and calm palette
+15,rimowa,Rimowa,https://www.rimowa.com,luxury,Awwwards / Siteinspire,Heritage luxury travel brand with polished editorial restraint and hero product photography
+16,bangolufsen,Bang & Olufsen,https://www.bang-olufsen.com,luxury,Awwwards / Siteinspire,Quiet-luxury audio flagship with sculptural product photography and refined spacing
+17,figma,Figma,https://www.figma.com,playful,Godly / Land-book,Bright collaborative product canvas with playful geometric shapes and vibrant color blocks
+18,notion,Notion,https://www.notion.com,playful,Land-book,Friendly approachable workspace SaaS with whimsical spot illustrations and clean layout
+19,linear,Linear,https://linear.app,techno/futuristic,Godly / Land-book,Dark-mode atmospheric product UI with ambient lighting and razor-sharp precision
+20,raycast,Raycast,https://www.raycast.com,techno/futuristic,Godly / Land-book,Dark precision developer tool with sleek glow effects and glassmorphic cards
+21,huly,Huly,https://huly.io,techno/futuristic,Godly,Dark futuristic workspace with canvas glow effects and sci-fi lighting
+22,ossa,Ossa Wine,https://ossa.wine,organic/natural,Httpster,Warm earthy natural winery brand with organic tones and tactile photography
+23,patagonia,Patagonia,https://www.patagonia.com/home/,organic/natural,Siteinspire,Earthy outdoor brand grounded in natural photography and warm grounded palettes
+24,poolsuite,Poolsuite,https://poolsuite.net,retro/vintage,Awwwards / Godly,Iconic 90s retro OS aesthetic with nostalgic windows and synth-pop atmosphere
+25,malaproject,Mala Project,https://www.malaproject.com,retro/vintage,Httpster,Nostalgic restaurant brand featuring vintage print typography and warm retro colors
+26,cameronsworld,Cameron's World,https://www.cameronsworld.net,maximalist,Awwwards / Brutalist,Hyper-maximalist Geocities web collage packed with animated GIFs and dense layers
+27,madebynull,Radio Null 2022,https://2022.madebynull.com,maximalist,Httpster,Dense experimental maximalist web experience with bold color and non-standard layout
+28,wiz,Wiz,https://www.wiz.io,illustrative,Httpster,Cloud security site driven by colorful custom vector and 3D character illustrations
+29,iconwerk,Iconwerk,https://www.iconwerk.com,illustrative,Httpster,Bespoke icon and illustration studio showcase where custom artwork leads the page
+30,headspace,Headspace,https://www.headspace.com,illustrative,Land-book,Warm custom character illustrations serving as the primary visual language

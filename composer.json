@@ -23,9 +23,11 @@
     ],
     "require": {
         "php": "^8.4",
+        "laravel/ai": "^1.6",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
-        "sunrice/admin": "^0.8.15"
+        "sunrice/admin": "^0.8.15",
+        "taste-lab/laravel-decisions": "@dev"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

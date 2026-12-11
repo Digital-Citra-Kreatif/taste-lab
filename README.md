@@ -102,4 +102,14 @@ php artisan sunrice:assets  # Publish panel + Taste Lab assets to public/vendor/
 php artisan sunrice:sync-permissions
 php artisan sunrice:roles
 php artisan sunrice:make-admin
+
+# Prune stored AI prompt/response bodies older than retention days (also scheduled daily)
+php artisan taste:ai:prune-prompts
 ```
+
+## AI Tiers, Decisions, Embeddings & Budgets
+
+- **Tier service (`TasteLab\Ai\Tiers\TierClient`)**: Runs `cheap`, `profile`, `create`, and `image` tasks across `config('taste.tiers')` (`openrouter` and `meta` OpenAI-compatible providers) with failover on connection/timeout, 402, 408, 429, and 5xx errors (never 400/422), one repair retry for structured JSON schema outputs, and automatic WebP → PNG conversion for vision inputs (`TasteLab\Ai\Support\ImageFormatConverter`).
+- **Decisions (`TasteLab\Ai\Decisions\DecisionsRunner`)**: Configures `taste-lab/laravel-decisions` from `config('taste.decisions')` (with forever response caching per SPEC §11.5), converts WebP inputs to PNG/JPEG before sending, logs every attempt via `DecisionAttempted`, and falls back to the `cheap` tier with structured JSON mapped into package answer types (flagged `uncalibrated`) when all Decisions models fail.
+- **Embeddings (`TasteLab\Ai\Embeddings\EmbeddingsClient`)**: Calls OpenRouter's `/embeddings` endpoint for text and image inputs (`config('taste.embeddings')`), returning `EmbeddingResult` (`vector`, `model`, `dims`, float32 packing helpers) with no request-time fallback.
+- **Call log, budgets & admin UI**: Every attempt across all three paths writes to `taste_ai_calls` (`TasteLab\Ai\Models\AiCall`) with `cost_usd` from `usage.cost`. `TasteLab\Ai\Budgets\BudgetGuard` and `TasteLab\Ai\Jobs\Middleware\EnforceAiBudget` enforce `global_daily_usd`, `curation_monthly_usd`, and `project_create_usd` caps, releasing queued jobs with a delay and notifying admins via database notifications. Admin screens at `/admin/taste/ai/usage`, `/admin/taste/ai/calls`, and `/admin/settings/taste` provide usage breakdowns, filterable call logs, and DB-backed overrides (`TasteLab\Settings\TasteSettings`).

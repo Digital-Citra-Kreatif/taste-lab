@@ -9,10 +9,15 @@ use Sunrice\Admin\Assets\PluginBundle;
 use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Resources\Forms\Form;
+use Sunrice\Admin\Settings\SettingsFields;
 use TasteLab\Admin\Http\Controllers\ProjectsController;
 use TasteLab\Admin\Http\Controllers\ProjectSessionsController;
+use TasteLab\Admin\Http\Controllers\TasteAiCallsController;
+use TasteLab\Admin\Http\Controllers\TasteAiUsageController;
 use TasteLab\Admin\Http\Controllers\TastePlaceholderController;
 use TasteLab\Admin\Http\Controllers\TasteSettingsController;
+use TasteLab\Settings\TasteSettings;
 
 /**
  * Registers Taste Lab's permissions, roles, navigation, placeholder pages
@@ -121,6 +126,7 @@ final class TastePlugin extends BasePlugin
             'Taste Lab',
             TasteSettingsController::class,
             Permissions::SETTINGS_MANAGE,
+            fields: fn (): SettingsFields => SettingsFields::make(TasteSettings::class, TasteSettings::form(new Form)),
         );
 
         $panel->routes(function (): void {
@@ -179,8 +185,9 @@ final class TastePlugin extends BasePlugin
                     ->name('taxonomy.index');
 
                 Route::middleware('can:'.Permissions::SETTINGS_MANAGE)->prefix('ai')->name('ai.')->group(function (): void {
-                    Route::get('usage', [TastePlaceholderController::class, 'aiUsage'])->name('usage');
-                    Route::get('calls', [TastePlaceholderController::class, 'aiCalls'])->name('calls');
+                    Route::get('usage', TasteAiUsageController::class)->name('usage');
+                    Route::get('calls', [TasteAiCallsController::class, 'index'])->name('calls');
+                    Route::get('calls/{aiCall}', [TasteAiCallsController::class, 'show'])->name('calls.show');
                 });
             });
         });
