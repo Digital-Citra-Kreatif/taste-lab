@@ -234,6 +234,8 @@ Kinds map to Decisions primitives:
 | Context | `industry` | choice | ~15 industries | (filter only, `in_preference_model = false`) |
 | Measured | `m_palette_size`, `m_lightness`, `m_saturation`, `m_contrast_ratio`, `m_font_count`, `m_serif_share`, `m_type_ratio`, `m_page_length`, `m_section_count`, `m_image_share`, `m_motion_libs` | measured | numeric | |
 
+**Bake-off finding (docs/bakeoff.md)**: with a strong vision model as labeller, `minimal` absorbed ~40 % of sites, including clear swiss/grid and brutalist picks. Tighten the `minimal` criteria so it applies only when no other style fits, or ask `visual_style` as Noul per style in addition to the Choice, before building the library at scale.
+
 **Taxonomy changes**: editing options or adding an attribute bumps `taxonomy_version` and queues a re-tag of the affected attribute for every design (cached by design × attribute × version × model, §11.5). Sessions snapshot the version they started on; the preference engine handles new features appearing mid-life by treating them as prior-only.
 
 ### 6.4 Capture
@@ -246,7 +248,7 @@ Firecrawl `scrape` per URL with formats `screenshot`, `rawHtml`, `branding`, `li
 | `full` | 1440 wide, full page (cap 12,000 px; longer is cropped and flagged) | Expand view in the swipe UI; description. |
 | `mobile` | 390 × 844, full page (cap 8,000 px) | Mobile toggle in the swipe UI. |
 
-- Convert to WebP (quality 82), generate thumbnails (480 w) and blur placeholders.
+- Convert to WebP (quality 82) for display, generate thumbnails (480 w) and blur placeholders. **Keep a PNG or JPEG copy of the fold** (or convert on the fly): the bake-off found that Jev rejects WebP images, so every image sent to a decisions model MUST be PNG or JPEG.
 - Store `rawHtml` gzipped (for measuring and the create engine's references), plus `branding` JSON as is.
 - `waitFor` 2,500 ms *(default)* for JS-heavy sites. Use Firecrawl actions to dismiss cookie banners where a common selector matches; otherwise rely on the quality gate (§6.7).
 - Re-capture policy: a design older than 12 months *(default)* is re-captured on demand. A re-capture creates a new `design_captures` row; the design points at its current capture. Old captures referenced by swipes are kept.
