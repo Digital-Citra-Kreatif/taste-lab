@@ -18,6 +18,7 @@ final class AiCallLogger
 
     /** @var list<string> */
     private const array CURATION_TASKS = [
+        'firecrawl',
         'describe',
         'tag',
         'quality_gate',

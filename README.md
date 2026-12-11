@@ -68,6 +68,8 @@ Defaults live in `config/taste.php`, `config/database.php`, `config/filesystems.
 | `OPENROUTER_API_URL` | `https://openrouter.ai/api/v1` | OpenRouter base URL |
 | `META_API_KEY` | — | Meta API key (`cheap` tier primary: `muse-ember-1.1`) |
 | `META_API_URL` | `https://api.meta.ai/v1` | Meta API base URL |
+| `FIRECRAWL_API_KEY` | — | Firecrawl v2 API key (gallery/search discovery & page captures) |
+| `FIRECRAWL_API_URL` | `https://api.firecrawl.dev/v2` | Firecrawl v2 base URL |
 | `TASTE_TIER_*_PROVIDER` / `TASTE_TIER_*_MODEL` | See `config/taste.php` | Override `CHEAP`, `PROFILE`, `CREATE`, `IMAGE` primary models |
 | `TASTE_DECISIONS_MODEL` | `typesafe/jev-1.14` | Primary Decisions API model |
 | `TASTE_DECISIONS_TIMEOUT_SECONDS` | `20` | Decisions API request timeout (seconds) |
@@ -108,6 +110,27 @@ php artisan taste:ai:prune-prompts
 
 # Rebuild an evaluation session posterior and convergence report from its recorded swipes
 php artisan taste:session:replay <session_id>
+
+# Seed taxonomy v1 and curated design sources
+php artisan db:seed --class=TaxonomyV1Seeder
+php artisan db:seed --class=SourcesSeeder
+
+# Curation pipeline commands
+php artisan taste:curate                 # Discover & queue all active sources
+php artisan taste:capture https://...    # Capture one or more URLs directly
+php artisan taste:pipeline:rerun ai --status=processing  # Finish describe -> tag -> embed -> quality gate on captured sites
+php artisan taste:retag                  # Re-tag affected attributes after taxonomy version bump
+php artisan taste:reembed                # Re-embed library with progress bar
+```
+
+## Curator Pipeline & Taxonomy Disambiguation
+
+- **Entry point (`TasteLab\Curation\Services\CurationPipeline`)**: Orchestrates `discover` (`gallery`, `own`, `manual`, `search`) → `capture` (Firecrawl v2 `scrapeForCapture` storing `fold.webp`, `fold.png` for vision/Decisions models, `full.webp` capped at 12,000 px, `mobile.webp` capped at 8,000 px, 480w `thumb.webp`, BlurHash, gzipped `rawHtml`, and `branding` JSON, with 12-month re-capture policy) → `measure` (deterministic k-means palette, WCAG contrast, ~2,143-family bundled font lookup with Decisions fallback for unknown families, type ratio, page height, section count, image share, and motion library bitmask) → `describe` (`cheap` tier JSON) → `tag` (`DecisionsRunner`) → `embed` (image + text float32 BLOBs) → `qualityGateAndDedupe` (`published` / `review` / `rejected` / `duplicate`).
+- **Bake-off `minimal` mitigation (`database/seeders/taxonomy_v1.php` & `TaggingService`)**: Following the W3 bake-off finding (`docs/bakeoff.md`), `visual_style` criteria for `minimal` were tightened so `minimal` applies only when no more specific style (`swiss_grid`, `brutalist`, `editorial`, `luxury`, `corporate_clean`, etc.) fits. Additionally, when `config('taste.curation.per_style_noul', true)` is enabled, `TaggingService` bundles 12 per-style Noul questions (`visual_style_is_<option>`) into the same Decisions request alongside `visual_style` Choice (marginal zero extra image-token cost), stores the per-style Noul probabilities in `capture.measured['visual_style_noul']`, and disambiguates low-confidence `minimal` selections when a specific style exceeds `per_style_noul_override_threshold`.
+- **Finishing AI stages after capture-only runs**: If OpenRouter credits were unavailable during initial capture/measurement (`--capture-only`), run this single command once OpenRouter credits are topped up (with `php artisan queue:work` running, or add `--sync`):
+
+```bash
+php artisan taste:pipeline:rerun ai --status=processing
 ```
 
 ## AI Tiers, Decisions, Embeddings & Budgets
