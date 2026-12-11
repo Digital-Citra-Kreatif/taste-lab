@@ -37,13 +37,6 @@ final class TastePlaceholderController
         ]);
     }
 
-    public function projectsSwipe(string $project): Response
-    {
-        return $this->placeholder('Taste/Projects/Swipe', 'Swipe session', 'Full-screen design selection mode.', [
-            'projectId' => $project,
-        ]);
-    }
-
     public function projectsProfile(string $project): Response
     {
         return $this->placeholder('Taste/Projects/Profile', 'Taste profile', 'Review board, overrides and profile versions.', [

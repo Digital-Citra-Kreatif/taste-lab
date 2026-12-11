@@ -87,7 +87,7 @@ export function ProjectShell({ project, activeTab, canManage, onSelectTab, child
                 ? adminUrl(`taste/projects/${project.id}/evaluation`)
                 : adminUrl(`taste/projects/${project.id}?tab=evaluation`),
         },
-        { key: 'profile', label: 'Profile', href: adminUrl(`taste/projects/${project.id}?tab=profile`) },
+        { key: 'profile', label: 'Profile', href: adminUrl(`taste/projects/${project.id}/profile`) },
         { key: 'create', label: 'Create', href: adminUrl(`taste/projects/${project.id}?tab=create`) },
         { key: 'history', label: 'History', href: adminUrl(`taste/projects/${project.id}?tab=history`) },
     ];
@@ -124,7 +124,7 @@ export function ProjectShell({ project, activeTab, canManage, onSelectTab, child
                         ? 'taste:shrink-0 taste:rounded-md taste:bg-primary taste:px-3 taste:py-1.5 taste:text-sm taste:font-medium taste:text-primary-foreground'
                         : 'taste:shrink-0 taste:rounded-md taste:px-3 taste:py-1.5 taste:text-sm taste:text-muted-foreground hover:taste:bg-muted hover:taste:text-foreground';
 
-                    if (onSelectTab && !(canManage && tab.key === 'evaluation')) {
+                    if (onSelectTab && tab.key !== 'profile' && !(canManage && tab.key === 'evaluation')) {
                         return (
                             <button
                                 key={tab.key}
