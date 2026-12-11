@@ -1,9 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Providers;
 
 use App\Models\Taste\Design;
 use App\Models\Taste\DesignEmbedding;
+use App\Models\Taste\Project;
+use App\Policies\Taste\ProjectPolicy;
+use App\Services\Taste\Contracts\SessionInitializer;
+use App\Services\Taste\NullSessionInitializer;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use TasteLab\Curation\Contracts\CurationActions;
 use TasteLab\Curation\NullCurationActions;
@@ -18,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singletonIf(CurationActions::class, NullCurationActions::class);
         $this->app->singleton(EmbeddingMatrixService::class);
+        $this->app->bind(SessionInitializer::class, NullSessionInitializer::class);
     }
 
     /**
@@ -25,6 +33,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Gate::policy(Project::class, ProjectPolicy::class);
+
         DesignEmbedding::saved(static function (DesignEmbedding $embedding): void {
             app(EmbeddingMatrixService::class)->invalidate($embedding->model);
         });

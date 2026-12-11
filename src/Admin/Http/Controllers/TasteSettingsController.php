@@ -8,32 +8,47 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Sunrice\Admin\Actions\Settings\SaveSettings;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Resources\Forms\Form;
+use Sunrice\Admin\Settings\SettingsFields;
+use TasteLab\Settings\TasteSettings;
 
 /**
- * Placeholder controller for Taste Lab's Settings section (SPEC §13).
- * W5/W9 will replace this with DB-backed tier, budget, evaluation and quality settings.
+ * Taste Lab Settings page: DB-backed AI tier, Decisions, Embeddings, logging and budget overrides.
  */
 final class TasteSettingsController
 {
     public function edit(Request $request, Panel $panel): Response
     {
         $user = $request->user();
+        $fields = SettingsFields::make(TasteSettings::class, TasteSettings::form(new Form))->props();
+        $defaults = TasteSettings::configDefaults();
+
+        $values = $fields['values'];
+        foreach ($defaults as $key => $default) {
+            if (($values[$key] ?? null) === null) {
+                $values[$key] = $default;
+            }
+        }
 
         return Inertia::render('Taste/Settings/Edit', [
             'title' => 'Taste Lab settings',
-            'description' => 'Model tiers, budgets, evaluation defaults and quality thresholds.',
+            'description' => TasteSettings::description(),
             'settingsNav' => $user !== null ? $panel->settingsNavigation($user) : [],
-            'defaults' => [
-                'budgets' => config('taste.budgets'),
-                'evaluation' => config('taste.evaluation'),
-                'quality_thresholds' => config('taste.curation.quality_thresholds'),
-            ],
+            'form' => $fields['sections'],
+            'values' => $values,
+            'secrets' => $fields['secrets'],
         ]);
     }
 
-    public function update(): RedirectResponse
+    public function update(Request $request, SaveSettings $save): RedirectResponse
     {
-        return back()->with('info', 'Taste Lab settings editing will be wired in a later workstream.');
+        $fields = SettingsFields::make(TasteSettings::class, TasteSettings::form(new Form));
+        $validated = $fields->validate($request->all());
+
+        $save->handle(new TasteSettings, $validated);
+
+        return back()->with('success', 'Taste Lab settings saved.');
     }
 }

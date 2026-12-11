@@ -9,14 +9,21 @@ use Sunrice\Admin\Assets\PluginBundle;
 use Sunrice\Admin\BasePlugin;
 use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
+use Sunrice\Admin\Resources\Forms\Form;
+use Sunrice\Admin\Settings\SettingsFields;
 use TasteLab\Admin\Http\Controllers\Library\LibraryCapturePreviewController;
 use TasteLab\Admin\Http\Controllers\Library\LibraryCoverageController;
 use TasteLab\Admin\Http\Controllers\Library\LibraryDesignsController;
 use TasteLab\Admin\Http\Controllers\Library\LibraryReviewQueueController;
 use TasteLab\Admin\Http\Controllers\Library\LibrarySourcesController;
+use TasteLab\Admin\Http\Controllers\ProjectsController;
+use TasteLab\Admin\Http\Controllers\ProjectSessionsController;
+use TasteLab\Admin\Http\Controllers\TasteAiCallsController;
+use TasteLab\Admin\Http\Controllers\TasteAiUsageController;
 use TasteLab\Admin\Http\Controllers\TastePlaceholderController;
 use TasteLab\Admin\Http\Controllers\TasteSettingsController;
 use TasteLab\Admin\Http\Controllers\TaxonomyController;
+use TasteLab\Settings\TasteSettings;
 
 /**
  * Registers Taste Lab's permissions, roles, navigation, placeholder pages
@@ -125,25 +132,47 @@ final class TastePlugin extends BasePlugin
             'Taste Lab',
             TasteSettingsController::class,
             Permissions::SETTINGS_MANAGE,
+            fields: fn (): SettingsFields => SettingsFields::make(TasteSettings::class, TasteSettings::form(new Form)),
         );
 
         $panel->routes(function (): void {
             Route::prefix('taste')->name('taste.')->group(function (): void {
                 // Register static "projects/create" before the "{project}" wildcard.
-                Route::get('projects/create', [TastePlaceholderController::class, 'projectsCreate'])
-                    ->middleware('can:'.Permissions::PROJECTS_MANAGE)
-                    ->name('projects.create');
+                Route::middleware('can:'.Permissions::PROJECTS_MANAGE)->group(function (): void {
+                    Route::get('projects/create', [ProjectsController::class, 'create'])->name('projects.create');
+                    Route::post('projects', [ProjectsController::class, 'store'])->name('projects.store');
+                    Route::get('projects/{project}/edit', [ProjectsController::class, 'edit'])->name('projects.edit');
+                    Route::put('projects/{project}', [ProjectsController::class, 'update'])->name('projects.update');
+                    Route::patch('projects/{project}', [ProjectsController::class, 'update']);
+                    Route::delete('projects/{project}', [ProjectsController::class, 'destroy'])->name('projects.destroy');
+                    Route::post('projects/{project}/restore', [ProjectsController::class, 'restore'])
+                        ->withTrashed()
+                        ->name('projects.restore');
+                    Route::post('projects/{project}/status', [ProjectsController::class, 'transitionStatus'])
+                        ->name('projects.status');
 
-                Route::middleware('can:'.Permissions::PROJECTS_VIEW)->group(function (): void {
-                    Route::get('projects', [TastePlaceholderController::class, 'projectsIndex'])->name('projects.index');
-                    Route::get('projects/{project}', [TastePlaceholderController::class, 'projectsShow'])->name('projects.show');
-                    Route::get('projects/{project}/profile', [TastePlaceholderController::class, 'projectsProfile'])->name('projects.profile');
-                    Route::get('projects/{project}/create', [TastePlaceholderController::class, 'projectsCreateRuns'])->name('projects.create-runs');
+                    Route::get('projects/{project}/evaluation', [ProjectSessionsController::class, 'index'])
+                        ->name('projects.evaluation');
+                    Route::post('projects/{project}/sessions/start', [ProjectSessionsController::class, 'start'])
+                        ->name('projects.sessions.start');
+                    Route::post('projects/{project}/sessions/reset', [ProjectSessionsController::class, 'reset'])
+                        ->name('projects.sessions.reset');
+                    Route::post('projects/{project}/sessions/{session}/restore', [ProjectSessionsController::class, 'restore'])
+                        ->name('projects.sessions.restore');
+                    Route::post('projects/{project}/sessions/{session}/conclude', [ProjectSessionsController::class, 'conclude'])
+                        ->name('projects.sessions.conclude');
+                    Route::post('projects/{project}/sessions/{session}/reopen', [ProjectSessionsController::class, 'reopen'])
+                        ->name('projects.sessions.reopen');
+
+                    Route::get('projects/{project}/swipe', [TastePlaceholderController::class, 'projectsSwipe'])
+                        ->name('projects.swipe');
                 });
 
-                Route::middleware('can:'.Permissions::PROJECTS_MANAGE)->group(function (): void {
-                    Route::get('projects/{project}/evaluation', [TastePlaceholderController::class, 'projectsEvaluation'])->name('projects.evaluation');
-                    Route::get('projects/{project}/swipe', [TastePlaceholderController::class, 'projectsSwipe'])->name('projects.swipe');
+                Route::middleware('can:'.Permissions::PROJECTS_VIEW)->group(function (): void {
+                    Route::get('projects', [ProjectsController::class, 'index'])->name('projects.index');
+                    Route::get('projects/{project}', [ProjectsController::class, 'show'])->name('projects.show');
+                    Route::get('projects/{project}/profile', [TastePlaceholderController::class, 'projectsProfile'])->name('projects.profile');
+                    Route::get('projects/{project}/create', [TastePlaceholderController::class, 'projectsCreateRuns'])->name('projects.create-runs');
                 });
 
                 Route::middleware('can:'.Permissions::LIBRARY_VIEW)->group(function (): void {
@@ -183,8 +212,9 @@ final class TastePlugin extends BasePlugin
                     ->name('taxonomy.index');
 
                 Route::middleware('can:'.Permissions::SETTINGS_MANAGE)->prefix('ai')->name('ai.')->group(function (): void {
-                    Route::get('usage', [TastePlaceholderController::class, 'aiUsage'])->name('usage');
-                    Route::get('calls', [TastePlaceholderController::class, 'aiCalls'])->name('calls');
+                    Route::get('usage', TasteAiUsageController::class)->name('usage');
+                    Route::get('calls', [TasteAiCallsController::class, 'index'])->name('calls');
+                    Route::get('calls/{aiCall}', [TasteAiCallsController::class, 'show'])->name('calls.show');
                 });
             });
         });

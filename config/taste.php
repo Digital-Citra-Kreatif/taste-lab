@@ -90,6 +90,10 @@ return [
             'openai/gpt-6-luna-decisions',
         ],
         'timeout_seconds' => (int) env('TASTE_DECISIONS_TIMEOUT_SECONDS', 20),
+        'cache_enabled' => (bool) env('DECISIONS_CACHE_ENABLED', true),
+        'cache_ttl' => env('DECISIONS_CACHE_TTL') !== null && env('DECISIONS_CACHE_TTL') !== ''
+            ? (int) env('DECISIONS_CACHE_TTL')
+            : null,
     ],
 
     'embeddings' => [
