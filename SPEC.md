@@ -393,10 +393,11 @@ The embedding is **not** in the feature vector (too many dimensions for the data
 **Online Bayesian logistic regression with a diagonal Gaussian posterior**, updated by assumed density filtering (ADF / expectation propagation-style moment matching). Per swipe it costs O(features) and gives a mean and variance for every feature, which is what confidence and selection need.
 
 - P(like | x, w) = σ(wᵀx).
-- Prior: w ~ N(0, σ₀² I), σ₀² = 1.0 *(default)*; bias prior N(0, 1).
+- Prior: w ~ N(0, Σ₀), σ₀² = 1.5 for core features and `non_core_prior_variance` = 0.15 for non-core features *(defaults)*; bias prior N(0, 1). (Measured features scale by `0.25`; neutral thresholds in §8.7 are `|μ| ≤ 0.45`, `σ ≤ 0.68`.)
 - **From an earlier project**: mean = that profile's effective weights (overrides applied, §9.4); variance = max(previous variance, σ_inherit²) with σ_inherit² = 0.5 *(default)*, so new swipes can move it.
-- **Verdict → update**: like = y 1 weight 1; super like = y 1 weight 2 (two updates, or one update with a scaled likelihood); dislike = y 0 weight 1; skip = no update (recorded; ≥ 3 skips in a round lowers that round's informativeness estimate only).
+- **Verdict → update**: like = y 1 weight 1.5; super like = y 1 weight 3.0; dislike = y 0 weight 1.5 *(defaults)*; skip = no update (recorded; ≥ 3 skips in a round lowers that round's informativeness estimate only).
 - **Chips**: a chip on a like / dislike adds a *focused* extra update on that chip's feature group only (other features masked out), weight 0.5 *(default)*. "Too busy" maps to `density`/`ornament_*` with a negative direction; "Too plain" the opposite; "Feels dated" / "Feels generic" are stored and passed to the profile writer, no update.
+- **Round-end & conclusion batch refit (`refit()`)**: Per-swipe updates use fast online ADF (`O(features)`). At each round end and upon session conclusion, `PreferenceModel::refit()` solves an order-invariant damped Cholesky-Newton MAP + diagonal Laplace (`1 / H_jj`) pass over all active (non-undone) swipes (`SwipeObservation`s for verdicts plus masked chip and parsed comment signals), warm-started from the online posterior, correcting correlated-attribute underfitting.
 - **Undo**: store the posterior before each update (last 1 is enough; we store per swipe for auditing anyway) and restore it.
 - **Dwell time** is stored but not used in v1 (open question §15).
 
@@ -414,8 +415,8 @@ Rounds of 10 *(default)*. The round is chosen when the previous one ends (and on
 
 #### 8.5.1 Cold start (blank sessions)
 
-Round 0 has 24 designs *(default)*:
-- At least 2 per `visual_style` option (top-option assignment), chosen among the top 30 % by `is_high_quality`.
+Round 0 has 12 designs *(default)*:
+- At least 1 per `visual_style` option (top-option assignment), chosen among the top 30 % by `is_high_quality`.
 - Fill the rest by **k-center greedy** on image embeddings (pick the design farthest from everything chosen so far), so the set is spread out.
 - Shuffle with the session's seeded RNG.
 
@@ -424,7 +425,7 @@ Round 0 has 24 designs *(default)*:
 Candidate pool: all unseen published designs (or, for speed, the 400 nearest + 400 random when the library is large).
 
 Score each candidate and fill the round by policy *(defaults)*:
-- **60 % learn**: highest *expected information gain*, approximated by predictive uncertainty: Var of σ(wᵀx) under the posterior, or simply |p − 0.5| smallest with largest xᵀΣx. Implement the uncertainty-sampling version first; keep it swappable.
+- **60 % learn**: `CoreInformationGainAcquisition` *(default)*, prioritizing unsettled core features and leading contenders (`PredictiveVarianceAcquisition` and `MarginUncertaintyAcquisition` remain selectable via config).
 - **25 % confirm**: highest predicted like. Keeps the experience pleasant and checks the model.
 - **15 % explore**: from embedding regions (k-means clusters on the library, k = 24) the user hasn't seen at all, or has seen least.
 
