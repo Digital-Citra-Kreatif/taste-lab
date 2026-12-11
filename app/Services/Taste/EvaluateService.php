@@ -34,6 +34,7 @@ use TasteLab\PreferenceEngine\Feature\FeatureSpace;
 use TasteLab\PreferenceEngine\Feature\FeatureVector;
 use TasteLab\PreferenceEngine\Model\Posterior;
 use TasteLab\PreferenceEngine\Model\PreferenceModel;
+use TasteLab\PreferenceEngine\Model\SwipeObservation;
 use TasteLab\PreferenceEngine\Model\Verdict;
 use TasteLab\PreferenceEngine\Selection\SelectionPolicy;
 use TasteLab\PreferenceEngine\Selection\Selector;
@@ -95,6 +96,19 @@ final readonly class EvaluateService
             if ($remainingIds === [] && $lockedSession->status === SessionStatus::Running) {
                 if ($swipedIds !== [] || $queue !== []) {
                     $lockedSession->round++;
+                }
+
+                if ($swipedIds !== []) {
+                    $activeSwipes = Swipe::query()
+                        ->where('session_id', $lockedSession->id)
+                        ->notUndone()
+                        ->orderBy('round')
+                        ->orderBy('position')
+                        ->orderBy('id')
+                        ->get();
+                    $prior = $this->resolveInitialPosterior($lockedSession, $activeSwipes, $space, $settings);
+                    $posterior = $this->refitPosteriorFromSwipes($lockedSession, $prior, $activeSwipes, $space, $settings, $posterior);
+                    $lockedSession->posterior = $posterior->toArray();
                 }
 
                 $remainingIds = $this->buildRoundIds($lockedSession, $posterior, $space, $settings, $swipedIds);
@@ -297,29 +311,40 @@ final readonly class EvaluateService
                 ? (float) $lockedSession->convergence['meter']
                 : null;
 
-            $report = $this->assessConvergence($posterior, $space, $settings, $activeSwipes, $previousMeter);
-
-            $lockedSession->feature_space_hash = $space->hash();
-            $lockedSession->posterior = $posterior->toArray();
-            $lockedSession->convergence = ConvergenceFormatter::toArray($report);
-
-            $flags = is_array($lockedSession->flags) ? $lockedSession->flags : [];
-            $flags['mixed_taste'] = $report->mixedTaste;
-            $lockedSession->flags = $flags;
-
             /** @var list<string> $activeDesignIds */
             $activeDesignIds = $activeSwipes->pluck('design_id')->filter()->values()->all();
             $queue = is_array($lockedSession->round_queue) ? $lockedSession->round_queue : [];
             $remainingInRound = array_values(array_diff($queue, $activeDesignIds));
             $roundCompleted = $queue !== [] && $remainingInRound === [];
 
+            $flags = is_array($lockedSession->flags) ? $lockedSession->flags : [];
             $reopenedAtSwipes = isset($flags['reopened_at_swipes']) && is_numeric($flags['reopened_at_swipes'])
                 ? (int) $flags['reopened_at_swipes']
                 : null;
 
+            $prior = $this->resolveInitialPosterior($lockedSession, $activeSwipes, $space, $settings);
+
+            if ($roundCompleted) {
+                $posterior = $this->refitPosteriorFromSwipes($lockedSession, $prior, $activeSwipes, $space, $settings, $posterior);
+            }
+
+            $report = $this->assessConvergence($posterior, $space, $settings, $activeSwipes, $previousMeter);
+
             $shouldConclude = $reopenedAtSwipes !== null
                 ? ($roundCompleted && $report->shouldConclude())
                 : $report->shouldConclude();
+
+            if ($shouldConclude && ! $roundCompleted) {
+                $posterior = $this->refitPosteriorFromSwipes($lockedSession, $prior, $activeSwipes, $space, $settings, $posterior);
+                $report = $this->assessConvergence($posterior, $space, $settings, $activeSwipes, $previousMeter);
+            }
+
+            $lockedSession->feature_space_hash = $space->hash();
+            $lockedSession->posterior = $posterior->toArray();
+            $lockedSession->convergence = ConvergenceFormatter::toArray($report);
+
+            $flags['mixed_taste'] = $report->mixedTaste;
+            $lockedSession->flags = $flags;
 
             $concluded = false;
 
@@ -459,32 +484,118 @@ final readonly class EvaluateService
      */
     public function finish(EvaluationSession $session, ?User $actor = null): EvaluationSession
     {
-        $freshSession = EvaluationSession::query()->whereKey($session->getKey())->firstOrFail();
+        return DB::transaction(function () use ($session, $actor): EvaluationSession {
+            $lockedSession = EvaluationSession::query()
+                ->whereKey($session->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($freshSession->status === SessionStatus::Archived) {
-            throw new InvalidLifecycleTransitionException('Cannot finish an archived session.');
-        }
+            if ($lockedSession->status === SessionStatus::Archived) {
+                throw new InvalidLifecycleTransitionException('Cannot finish an archived session.');
+            }
 
-        if ($freshSession->status === SessionStatus::Concluded) {
-            return $freshSession;
-        }
+            if ($lockedSession->status === SessionStatus::Concluded) {
+                return $lockedSession;
+            }
 
-        $settings = $this->settingsFactory->fromSession($freshSession);
-        $nonSkipCount = Swipe::query()
-            ->where('session_id', $freshSession->id)
-            ->notUndone()
-            ->where('verdict', '!=', SwipeVerdict::Skip->value)
-            ->count();
+            $settings = $this->settingsFactory->fromSession($lockedSession);
+            $activeSwipes = Swipe::query()
+                ->where('session_id', $lockedSession->id)
+                ->notUndone()
+                ->orderBy('round')
+                ->orderBy('position')
+                ->orderBy('id')
+                ->get();
 
-        if ($nonSkipCount < $settings->minSwipes) {
-            throw new InvalidLifecycleTransitionException(sprintf(
-                'Cannot finish early before reaching %d non-skip swipes (%d recorded).',
-                $settings->minSwipes,
-                $nonSkipCount,
-            ));
-        }
+            $nonSkipCount = $activeSwipes
+                ->filter(static fn (Swipe $swipe): bool => $swipe->verdict !== SwipeVerdict::Skip)
+                ->count();
 
-        return $this->sessionService->conclude($freshSession, $actor);
+            if ($nonSkipCount < $settings->minSwipes) {
+                throw new InvalidLifecycleTransitionException(sprintf(
+                    'Cannot finish early before reaching %d non-skip swipes (%d recorded).',
+                    $settings->minSwipes,
+                    $nonSkipCount,
+                ));
+            }
+
+            if ($this->featureSpaces->hasModelAttributes($lockedSession->taxonomy_version) && $activeSwipes->isNotEmpty()) {
+                $space = $this->featureSpaces->build($lockedSession->taxonomy_version);
+
+                return $this->refitAndConclude($lockedSession, $space, $settings, $activeSwipes, $actor);
+            }
+
+            return $this->sessionService->conclude($lockedSession, $actor);
+        });
+    }
+
+    /**
+     * Refit the session posterior over all active swipes, persist convergence, and conclude the session.
+     *
+     * @param  Collection<int, Swipe>|null  $activeSwipes
+     */
+    public function refitAndConclude(
+        EvaluationSession $session,
+        ?FeatureSpace $space = null,
+        ?Settings $settings = null,
+        ?Collection $activeSwipes = null,
+        ?User $actor = null,
+    ): EvaluationSession {
+        return DB::transaction(function () use ($session, $space, $settings, $activeSwipes, $actor): EvaluationSession {
+            $lockedSession = EvaluationSession::query()
+                ->whereKey($session->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedSession->status === SessionStatus::Archived) {
+                throw new InvalidLifecycleTransitionException('Cannot conclude an archived session.');
+            }
+
+            if ($lockedSession->status === SessionStatus::Concluded) {
+                return $lockedSession;
+            }
+
+            if ($this->featureSpaces->hasModelAttributes($lockedSession->taxonomy_version)) {
+                $resolvedSpace = $space ?? $this->featureSpaces->build($lockedSession->taxonomy_version);
+                $resolvedSettings = $settings ?? $this->settingsFactory->fromSession($lockedSession);
+                $swipes = $activeSwipes ?? Swipe::query()
+                    ->where('session_id', $lockedSession->id)
+                    ->notUndone()
+                    ->orderBy('round')
+                    ->orderBy('position')
+                    ->orderBy('id')
+                    ->get();
+
+                if ($swipes->isNotEmpty()) {
+                    $initialGuess = PosteriorCodec::decode($lockedSession->posterior, $resolvedSpace, $resolvedSettings);
+                    $prior = $this->resolveInitialPosterior($lockedSession, $swipes, $resolvedSpace, $resolvedSettings);
+                    $refitted = $this->refitPosteriorFromSwipes(
+                        $lockedSession,
+                        $prior,
+                        $swipes,
+                        $resolvedSpace,
+                        $resolvedSettings,
+                        $initialGuess,
+                    );
+
+                    $previousMeter = isset($lockedSession->convergence['meter']) && is_numeric($lockedSession->convergence['meter'])
+                        ? (float) $lockedSession->convergence['meter']
+                        : null;
+                    $report = $this->assessConvergence($refitted, $resolvedSpace, $resolvedSettings, $swipes, $previousMeter);
+
+                    $lockedSession->feature_space_hash = $resolvedSpace->hash();
+                    $lockedSession->posterior = $refitted->toArray();
+                    $lockedSession->convergence = ConvergenceFormatter::toArray($report);
+
+                    $flags = is_array($lockedSession->flags) ? $lockedSession->flags : [];
+                    $flags['mixed_taste'] = $report->mixedTaste;
+                    $lockedSession->flags = $flags;
+                    $lockedSession->save();
+                }
+            }
+
+            return $this->sessionService->conclude($lockedSession, $actor);
+        });
     }
 
     /**
@@ -519,16 +630,10 @@ final readonly class EvaluateService
 
             $space = $this->featureSpaces->build($locked->taxonomy_version);
             $settings = $this->settingsFactory->fromSession($locked);
+            $posterior = PosteriorCodec::decode($locked->posterior, $space, $settings);
 
-            $queue = is_array($locked->round_queue) ? $locked->round_queue : [];
-            $remaining = array_values(array_diff($queue, $swipedIds));
-
-            if (count($remaining) < $settings->roundSize || $focus !== []) {
-                $posterior = PosteriorCodec::decode($locked->posterior, $space, $settings);
-
-                $locked->round++;
-                $locked->round_queue = $this->buildRoundIds($locked, $posterior, $space, $settings, $swipedIds, $focus);
-            }
+            $locked->round++;
+            $locked->round_queue = $this->buildRoundIds($locked, $posterior, $space, $settings, $swipedIds, $focus);
 
             $locked->save();
 
@@ -695,8 +800,10 @@ final readonly class EvaluateService
             $space = $this->featureSpaces->build($lockedSession->taxonomy_version);
             $settings = $this->settingsFactory->fromSession($lockedSession);
 
-            $posterior = $this->resolveInitialPosteriorForReplay($lockedSession, $space, $settings);
+            $prior = $this->resolveInitialPosteriorForReplay($lockedSession, $space, $settings);
+            $posterior = $prior;
 
+            /** @var list<Swipe> $swipes */
             $swipes = Swipe::query()
                 ->where('session_id', $lockedSession->id)
                 ->notUndone()
@@ -704,29 +811,45 @@ final readonly class EvaluateService
                 ->orderBy('position')
                 ->orderBy('id')
                 ->with('design')
-                ->get();
+                ->get()
+                ->values()
+                ->all();
+
+            $designIds = [];
+            foreach ($swipes as $swipe) {
+                if ($swipe->design_id !== null) {
+                    $designIds[] = $swipe->design_id;
+                }
+            }
+            $itemsById = $this->loader->loadByIds(array_values(array_unique($designIds)), $space, $settings, $lockedSession->taxonomy_version);
 
             $model = new PreferenceModel($settings);
             $convergence = new Convergence($settings);
+            $observations = [];
             $records = [];
             $previousMeter = null;
+            $lastRefittedObsCount = -1;
 
-            foreach ($swipes as $swipe) {
-                if ($swipe->design === null) {
-                    continue;
+            foreach ($swipes as $index => $swipe) {
+                $item = $swipe->design_id !== null ? ($itemsById[$swipe->design_id] ?? null) : null;
+                if ($item === null) {
+                    if ($swipe->design === null) {
+                        continue;
+                    }
+                    $item = $this->loader->loadOne($swipe->design, $space, $settings, $lockedSession->taxonomy_version);
                 }
 
-                $item = $this->loader->loadOne($swipe->design, $space, $settings, $lockedSession->taxonomy_version);
-                $prediction = $model->predict($posterior, $item->features());
+                $features = $item->features();
+                $prediction = $model->predict($posterior, $features);
                 $engineVerdict = self::toEngineVerdict($swipe->verdict);
 
-                $posterior = $model->update($posterior, $item->features(), $engineVerdict);
+                $posterior = $model->update($posterior, $features, $engineVerdict);
 
                 if ($swipe->verdict !== SwipeVerdict::Skip && is_array($swipe->chips) && $swipe->chips !== []) {
                     $posterior = $this->applyChipUpdates(
                         $model,
                         $posterior,
-                        $item->features(),
+                        $features,
                         $space,
                         $engineVerdict,
                         $this->normalizeChips($swipe->chips),
@@ -739,16 +862,35 @@ final readonly class EvaluateService
                     $posterior = $this->applyParsedCommentSignals(
                         $model,
                         $posterior,
-                        $item->features(),
+                        $features,
                         $space,
                         $swipe->parsed_signals,
                         $settings,
                     );
                 }
 
+                foreach ($this->observationsForSwipe($swipe, $features, $space, $lockedSession, $settings) as $obs) {
+                    $observations[] = $obs;
+                }
+
                 $records[] = new SwipeRecord($engineVerdict, $prediction->probability, $swipe->round);
+
+                $nextSwipe = $swipes[$index + 1] ?? null;
+                $roundEndedHere = $nextSwipe !== null
+                    ? $nextSwipe->round > $swipe->round
+                    : $lockedSession->round > $swipe->round;
+
+                if ($roundEndedHere && $observations !== []) {
+                    $posterior = $model->refit($prior, $observations, $posterior);
+                    $lastRefittedObsCount = count($observations);
+                }
+
                 $stepReport = $convergence->assess($posterior, $space, $records, $previousMeter);
                 $previousMeter = $stepReport->meter;
+            }
+
+            if ($lockedSession->status === SessionStatus::Concluded && $observations !== [] && count($observations) !== $lastRefittedObsCount) {
+                $posterior = $model->refit($prior, $observations, $posterior);
             }
 
             $finalReport = $convergence->assess($posterior, $space, $records, $previousMeter);
@@ -855,6 +997,175 @@ final readonly class EvaluateService
     }
 
     /**
+     * Refit the session posterior over all active swipes (verdict, chip, and comment observations).
+     *
+     * @param  Collection<int, Swipe>  $swipes
+     */
+    private function refitPosteriorFromSwipes(
+        EvaluationSession $session,
+        Posterior $prior,
+        Collection $swipes,
+        FeatureSpace $space,
+        Settings $settings,
+        ?Posterior $initialGuess = null,
+    ): Posterior {
+        if ($swipes->isEmpty()) {
+            return $prior;
+        }
+
+        $designIds = [];
+        foreach ($swipes as $swipe) {
+            if ($swipe->design_id !== null) {
+                $designIds[] = $swipe->design_id;
+            }
+        }
+        $itemsById = $this->loader->loadByIds(array_values(array_unique($designIds)), $space, $settings, $session->taxonomy_version);
+
+        $observations = [];
+        foreach ($swipes as $swipe) {
+            $item = $swipe->design_id !== null ? ($itemsById[$swipe->design_id] ?? null) : null;
+            if ($item === null) {
+                if ($swipe->design === null) {
+                    continue;
+                }
+                $item = $this->loader->loadOne($swipe->design, $space, $settings, $session->taxonomy_version);
+            }
+
+            foreach ($this->observationsForSwipe($swipe, $item->features(), $space, $session, $settings) as $obs) {
+                $observations[] = $obs;
+            }
+        }
+
+        if ($observations === []) {
+            return $prior;
+        }
+
+        return (new PreferenceModel($settings))->refit($prior, $observations, $initialGuess);
+    }
+
+    /**
+     * Build SwipeObservations for one active swipe: verdict, focused chip signals, and focused comment signals.
+     *
+     * @return list<SwipeObservation>
+     */
+    private function observationsForSwipe(
+        Swipe $swipe,
+        FeatureVector $features,
+        FeatureSpace $space,
+        EvaluationSession $session,
+        Settings $settings,
+    ): array {
+        $observations = [];
+        $engineVerdict = self::toEngineVerdict($swipe->verdict);
+
+        if ($engineVerdict !== Verdict::Skip) {
+            $observations[] = new SwipeObservation($features, $engineVerdict);
+
+            if (is_array($swipe->chips) && $swipe->chips !== []) {
+                foreach ($this->normalizeChips($swipe->chips) as $chip) {
+                    $resolved = $this->resolveChipUpdate($chip, $engineVerdict, $space, $session);
+                    if ($resolved === null) {
+                        continue;
+                    }
+
+                    $observations[] = new SwipeObservation(
+                        $features->masked($resolved['indices']),
+                        $resolved['verdict'],
+                        $settings->chipWeight,
+                    );
+                }
+            }
+        }
+
+        if (is_array($swipe->parsed_signals) && ($swipe->parsed_signals['actionable'] ?? false) === true) {
+            $groups = $swipe->parsed_signals['groups'] ?? null;
+            if (is_array($groups)) {
+                foreach ($groups as $groupName => $entry) {
+                    if (! is_string($groupName) || ! is_array($entry)) {
+                        continue;
+                    }
+
+                    $commentVerdict = match ($entry['applied_direction'] ?? null) {
+                        'like' => Verdict::Like,
+                        'dislike' => Verdict::Dislike,
+                        default => null,
+                    };
+
+                    if ($commentVerdict === null) {
+                        continue;
+                    }
+
+                    $indices = $space->focusMask([$groupName]);
+                    if ($indices === []) {
+                        continue;
+                    }
+
+                    $observations[] = new SwipeObservation(
+                        $features->masked($indices),
+                        $commentVerdict,
+                        $settings->commentSignalWeight,
+                    );
+                }
+            }
+        }
+
+        return $observations;
+    }
+
+    /**
+     * Resolve a chip into its target feature indices and effective engine verdict, or null when no-op.
+     *
+     * @return array{targets: list<string>, indices: list<int>, verdict: Verdict}|null
+     */
+    private function resolveChipUpdate(
+        string $chip,
+        Verdict $swipeVerdict,
+        FeatureSpace $space,
+        EvaluationSession $session,
+    ): ?array {
+        $mapping = $this->settingsFactory->resolveChip($chip, $session);
+        if ($mapping === null || $mapping['targets'] === [] || $mapping['direction'] === 'none') {
+            return null;
+        }
+
+        $indices = $space->focusMask($mapping['targets']);
+        if ($indices === []) {
+            return null;
+        }
+
+        $chipVerdict = match ($mapping['direction']) {
+            'negative' => Verdict::Dislike,
+            'positive' => Verdict::Like,
+            default => $swipeVerdict->isPositive() ? Verdict::Like : Verdict::Dislike,
+        };
+
+        return [
+            'targets' => $mapping['targets'],
+            'indices' => $indices,
+            'verdict' => $chipVerdict,
+        ];
+    }
+
+    /**
+     * Resolve the session's initial prior before any swipes in this session were recorded.
+     *
+     * @param  Collection<int, Swipe>  $activeSwipes
+     */
+    private function resolveInitialPosterior(
+        EvaluationSession $session,
+        Collection $activeSwipes,
+        FeatureSpace $space,
+        Settings $settings,
+    ): Posterior {
+        $firstSwipe = $activeSwipes->first();
+        if ($firstSwipe instanceof Swipe && is_array($firstSwipe->posterior_before) && $firstSwipe->posterior_before !== []) {
+            return PosteriorCodec::decode($firstSwipe->posterior_before, $space, $settings);
+        }
+
+        return $this->resolveInitialPosteriorForReplay($session, $space, $settings);
+    }
+
+    /**
      * @param  list<string>  $chips
      */
     private function applyChipUpdates(
@@ -868,23 +1179,17 @@ final readonly class EvaluateService
         Settings $settings,
     ): Posterior {
         foreach ($chips as $chip) {
-            $mapping = $this->settingsFactory->resolveChip($chip, $session);
-            if ($mapping === null || $mapping['targets'] === [] || $mapping['direction'] === 'none') {
+            $resolved = $this->resolveChipUpdate($chip, $verdict, $space, $session);
+            if ($resolved === null) {
                 continue;
             }
-
-            $chipVerdict = match ($mapping['direction']) {
-                'negative' => Verdict::Dislike,
-                'positive' => Verdict::Like,
-                default => $verdict->isPositive() ? Verdict::Like : Verdict::Dislike,
-            };
 
             $posterior = $model->updateFocused(
                 posterior: $posterior,
                 features: $features,
                 space: $space,
-                verdict: $chipVerdict,
-                focusTargets: $mapping['targets'],
+                verdict: $resolved['verdict'],
+                focusTargets: $resolved['targets'],
                 weight: $settings->chipWeight,
             );
         }

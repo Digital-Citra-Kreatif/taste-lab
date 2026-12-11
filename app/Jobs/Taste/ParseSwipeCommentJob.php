@@ -18,7 +18,6 @@ use App\Services\Taste\Evaluation\DesignItemLoader;
 use App\Services\Taste\Evaluation\EngineSettingsFactory;
 use App\Services\Taste\Evaluation\FeatureSpaceBuilder;
 use App\Services\Taste\Evaluation\PosteriorCodec;
-use App\Services\Taste\EvaluationSessionService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -66,7 +65,6 @@ final class ParseSwipeCommentJob implements ShouldQueue
         EngineSettingsFactory $settingsFactory,
         FeatureSpaceBuilder $featureSpaces,
         DesignItemLoader $loader,
-        EvaluationSessionService $sessionService,
     ): void {
         $swipe = Swipe::query()
             ->with(['session', 'design.currentCapture', 'design.attributes'])
@@ -187,7 +185,6 @@ final class ParseSwipeCommentJob implements ShouldQueue
             $settingsFactory,
             $featureSpaces,
             $loader,
-            $sessionService,
         ): void {
             $lockedSwipe = Swipe::query()->whereKey($swipe->id)->lockForUpdate()->first();
             $lockedSession = EvaluationSession::query()->whereKey($swipe->session_id)->lockForUpdate()->first();
@@ -209,6 +206,33 @@ final class ParseSwipeCommentJob implements ShouldQueue
 
             $space = $featureSpaces->build($lockedSession->taxonomy_version);
             $settings = $settingsFactory->fromSession($lockedSession);
+            $flags = is_array($lockedSession->flags) ? $lockedSession->flags : [];
+            $reopenedAtSwipes = isset($flags['reopened_at_swipes']) ? (int) $flags['reopened_at_swipes'] : null;
+
+            $activeSwipes = Swipe::query()
+                ->where('session_id', $lockedSession->id)
+                ->notUndone()
+                ->orderBy('round')
+                ->orderBy('position')
+                ->orderBy('id')
+                ->get();
+
+            // If a round-end or conclusion refit has already occurred since this swipe was recorded,
+            // rebuild via replay so the refitted posterior incorporates the newly parsed comment signals.
+            if ($lockedSession->round > $lockedSwipe->round || $lockedSession->status === SessionStatus::Concluded) {
+                $evaluate->replay($lockedSession, persist: true);
+                $lockedSession->refresh();
+
+                $convergence = is_array($lockedSession->convergence) ? $lockedSession->convergence : [];
+                $shouldConclude = (bool) ($convergence['converged'] ?? false) || (bool) ($convergence['capped'] ?? false);
+
+                if ($lockedSession->status === SessionStatus::Running && $reopenedAtSwipes === null && $shouldConclude) {
+                    $evaluate->refitAndConclude($lockedSession, $space, $settings, $activeSwipes);
+                }
+
+                return;
+            }
+
             $posterior = PosteriorCodec::decode($lockedSession->posterior, $space, $settings);
             $item = $loader->loadOne($design, $space, $settings, $lockedSession->taxonomy_version);
             $model = new PreferenceModel($settings);
@@ -221,14 +245,6 @@ final class ParseSwipeCommentJob implements ShouldQueue
                 $parsedSignals,
                 $settings,
             );
-
-            $activeSwipes = Swipe::query()
-                ->where('session_id', $lockedSession->id)
-                ->notUndone()
-                ->orderBy('round')
-                ->orderBy('position')
-                ->orderBy('id')
-                ->get();
 
             $records = [];
             foreach ($activeSwipes as $activeSwipe) {
@@ -249,14 +265,12 @@ final class ParseSwipeCommentJob implements ShouldQueue
             $lockedSession->posterior = $updatedPosterior->toArray();
             $lockedSession->convergence = ConvergenceFormatter::toArray($report);
 
-            $flags = is_array($lockedSession->flags) ? $lockedSession->flags : [];
             $flags['mixed_taste'] = $report->mixedTaste;
             $lockedSession->flags = $flags;
             $lockedSession->save();
 
-            $reopenedAtSwipes = isset($flags['reopened_at_swipes']) ? (int) $flags['reopened_at_swipes'] : null;
-            if ($lockedSession->status === SessionStatus::Running && $reopenedAtSwipes === null && $report->shouldConclude()) {
-                $sessionService->conclude($lockedSession);
+            if ($reopenedAtSwipes === null && $report->shouldConclude()) {
+                $evaluate->refitAndConclude($lockedSession, $space, $settings, $activeSwipes);
             }
         });
     }
