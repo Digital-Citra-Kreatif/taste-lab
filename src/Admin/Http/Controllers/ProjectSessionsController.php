@@ -11,6 +11,7 @@ use App\Models\Taste\EvaluationSession;
 use App\Models\Taste\Profile;
 use App\Models\Taste\Project;
 use App\Models\User;
+use App\Services\Taste\Contracts\SwipeSessionDriver;
 use App\Services\Taste\EvaluationSessionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -181,7 +182,7 @@ final class ProjectSessionsController
         Request $request,
         Project $project,
         EvaluationSession $session,
-        EvaluationSessionService $sessions,
+        SwipeSessionDriver $driver,
     ): RedirectResponse|JsonResponse {
         Gate::authorize('manageEvaluation', $project);
         abort_unless($session->project_id === $project->id, 404);
@@ -190,7 +191,7 @@ final class ProjectSessionsController
         $user = $request->user();
 
         try {
-            $reopened = $sessions->reopen($session, $user);
+            $reopened = $driver->keepGoing($session, $user);
         } catch (InvalidLifecycleTransitionException $exception) {
             if ($this->wantsPlainJson($request)) {
                 return response()->json(['message' => $exception->getMessage()], 422);

@@ -11,6 +11,11 @@ use Sunrice\Admin\Navigation\NavigationItem;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Settings\SettingsFields;
+use TasteLab\Admin\Http\Controllers\Library\LibraryCapturePreviewController;
+use TasteLab\Admin\Http\Controllers\Library\LibraryCoverageController;
+use TasteLab\Admin\Http\Controllers\Library\LibraryDesignsController;
+use TasteLab\Admin\Http\Controllers\Library\LibraryReviewQueueController;
+use TasteLab\Admin\Http\Controllers\Library\LibrarySourcesController;
 use TasteLab\Admin\Http\Controllers\ProjectsController;
 use TasteLab\Admin\Http\Controllers\ProjectSessionsController;
 use TasteLab\Admin\Http\Controllers\SwipeController;
@@ -18,6 +23,7 @@ use TasteLab\Admin\Http\Controllers\TasteAiCallsController;
 use TasteLab\Admin\Http\Controllers\TasteAiUsageController;
 use TasteLab\Admin\Http\Controllers\TastePlaceholderController;
 use TasteLab\Admin\Http\Controllers\TasteSettingsController;
+use TasteLab\Admin\Http\Controllers\TaxonomyController;
 use TasteLab\Settings\TasteSettings;
 
 /**
@@ -182,17 +188,38 @@ final class TastePlugin extends BasePlugin
                 });
 
                 Route::middleware('can:'.Permissions::LIBRARY_VIEW)->group(function (): void {
-                    Route::get('library', [TastePlaceholderController::class, 'libraryIndex'])->name('library.index');
-                    Route::get('library/coverage', [TastePlaceholderController::class, 'libraryCoverage'])->name('library.coverage');
-                    Route::get('library/designs/{design}', [TastePlaceholderController::class, 'libraryShow'])->name('library.show');
+                    Route::get('library', [LibraryDesignsController::class, 'index'])->name('library.index');
+                    Route::get('library/coverage', [LibraryCoverageController::class, 'index'])->name('library.coverage');
+                    Route::get('library/designs-search', [LibraryDesignsController::class, 'search'])->name('library.search');
+                    Route::get('library/designs/{design}', [LibraryDesignsController::class, 'show'])->name('library.show');
+                    Route::get('library/captures/{capture}/{variant}', [LibraryCapturePreviewController::class, 'show'])
+                        ->whereIn('variant', ['fold', 'full', 'mobile', 'thumb'])
+                        ->name('library.captures.show');
                 });
 
                 Route::middleware('can:'.Permissions::LIBRARY_MANAGE)->group(function (): void {
-                    Route::get('library/review-queue', [TastePlaceholderController::class, 'libraryReviewQueue'])->name('library.review-queue');
-                    Route::get('library/sources', [TastePlaceholderController::class, 'librarySources'])->name('library.sources');
+                    Route::post('library/bulk-status', [LibraryDesignsController::class, 'bulkStatus'])->name('library.bulk-status');
+                    Route::post('library/bulk-rerun', [LibraryDesignsController::class, 'bulkRerun'])->name('library.bulk-rerun');
+                    Route::put('library/designs/{design}/status', [LibraryDesignsController::class, 'updateStatus'])->name('library.designs.status');
+                    Route::put('library/designs/{design}/overrides', [LibraryDesignsController::class, 'upsertOverride'])->name('library.designs.overrides.upsert');
+                    Route::delete('library/designs/{design}/overrides/{attributeKey}', [LibraryDesignsController::class, 'destroyOverride'])->name('library.designs.overrides.destroy');
+                    Route::post('library/designs/{design}/rerun', [LibraryDesignsController::class, 'rerun'])->name('library.designs.rerun');
+
+                    Route::get('library/review-queue', [LibraryReviewQueueController::class, 'index'])->name('library.review-queue');
+                    Route::post('library/review-queue/{design}/decide', [LibraryReviewQueueController::class, 'decide'])->name('library.review-queue.decide');
+
+                    Route::get('library/sources', [LibrarySourcesController::class, 'index'])->name('library.sources');
+                    Route::post('library/sources', [LibrarySourcesController::class, 'store'])->name('library.sources.store');
+                    Route::put('library/sources/{source}', [LibrarySourcesController::class, 'update'])->name('library.sources.update');
+                    Route::delete('library/sources/{source}', [LibrarySourcesController::class, 'destroy'])->name('library.sources.destroy');
+                    Route::post('library/sources/{source}/crawl', [LibrarySourcesController::class, 'crawl'])->name('library.sources.crawl');
+                    Route::post('library/manual-urls', [LibrarySourcesController::class, 'pasteManualUrls'])->name('library.manual-urls');
+
+                    Route::post('library/coverage/fill-gap', [LibraryCoverageController::class, 'fillGap'])->name('library.coverage.fill-gap');
+                    Route::post('library/coverage/recompute-pca', [LibraryCoverageController::class, 'recomputePca'])->name('library.coverage.recompute-pca');
                 });
 
-                Route::get('taxonomy', [TastePlaceholderController::class, 'taxonomyIndex'])
+                Route::get('taxonomy', [TaxonomyController::class, 'index'])
                     ->middleware('can:'.Permissions::TAXONOMY_MANAGE)
                     ->name('taxonomy.index');
 

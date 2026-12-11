@@ -47,4 +47,9 @@ interface SwipeSessionDriver
      * Generate 3–5 summary chips ("Here's what we're seeing so far") for the round-break interstitial.
      */
     public function summary(EvaluationSession $session): SwipeSummaryData;
+
+    /**
+     * Reopen a concluded session ("Keep going") and ensure a fresh round is queued.
+     */
+    public function keepGoing(EvaluationSession $session, ?User $actor = null): EvaluationSession;
 }

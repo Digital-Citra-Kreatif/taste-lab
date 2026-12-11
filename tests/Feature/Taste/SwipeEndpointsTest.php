@@ -13,10 +13,33 @@ use App\Models\Taste\Project;
 use App\Models\Taste\Swipe;
 use App\Models\User;
 use App\Services\Taste\Contracts\SwipeSessionDriver;
+use App\Services\Taste\EvaluateSwipeSessionDriver;
 use App\Services\Taste\EvaluationSessionService;
-use App\Services\Taste\FakeSwipeSessionDriver;
+use Database\Seeders\TaxonomyV1Seeder;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia as Assert;
+use TasteLab\Decisions\Facades\Decisions;
+
+beforeEach(function (): void {
+    $this->seed(TaxonomyV1Seeder::class);
+    Decisions::fake([
+        '*' => Decisions::response([
+            'group_style' => Decisions::choiceAnswer('not_mentioned', ['praises' => 0.05, 'criticizes' => 0.05, 'not_mentioned' => 0.90]),
+            'group_layout' => Decisions::choiceAnswer('not_mentioned', ['praises' => 0.05, 'criticizes' => 0.05, 'not_mentioned' => 0.90]),
+            'group_colour' => Decisions::choiceAnswer('not_mentioned', ['praises' => 0.05, 'criticizes' => 0.05, 'not_mentioned' => 0.90]),
+            'group_type' => Decisions::choiceAnswer('praises', ['praises' => 0.85, 'criticizes' => 0.05, 'not_mentioned' => 0.10]),
+            'group_imagery' => Decisions::choiceAnswer('not_mentioned', ['praises' => 0.05, 'criticizes' => 0.05, 'not_mentioned' => 0.90]),
+            'group_shape' => Decisions::choiceAnswer('not_mentioned', ['praises' => 0.05, 'criticizes' => 0.05, 'not_mentioned' => 0.90]),
+            'group_detail' => Decisions::choiceAnswer('not_mentioned', ['praises' => 0.05, 'criticizes' => 0.05, 'not_mentioned' => 0.90]),
+            'group_mood' => Decisions::choiceAnswer('not_mentioned', ['praises' => 0.05, 'criticizes' => 0.05, 'not_mentioned' => 0.90]),
+            'is_actionable_feedback' => Decisions::noulAnswer(0.90),
+        ]),
+    ]);
+});
+
+afterEach(function (): void {
+    Decisions::clearFake();
+});
 
 function swipeUser(string $role = 'designer'): User
 {
@@ -26,7 +49,7 @@ function swipeUser(string $role = 'designer'): User
     return $user;
 }
 
-function createPublishedLibrary(int $count = 12, bool $withAttributes = false): void
+function createPublishedLibrary(int $count = 12, bool $withAttributes = true): void
 {
     if ($withAttributes) {
         Design::factory()->count($count)->withCaptureAndAttributes()->create();
@@ -40,8 +63,8 @@ function createPublishedLibrary(int $count = 12, bool $withAttributes = false): 
     });
 }
 
-it('binds FakeSwipeSessionDriver as the default SwipeSessionDriver', function () {
-    expect(app(SwipeSessionDriver::class))->toBeInstanceOf(FakeSwipeSessionDriver::class);
+it('binds EvaluateSwipeSessionDriver as the default SwipeSessionDriver', function () {
+    expect(app(SwipeSessionDriver::class))->toBeInstanceOf(EvaluateSwipeSessionDriver::class);
 });
 
 it('enforces authentication and designer permissions on swipe page and session endpoints', function () {
@@ -385,7 +408,7 @@ it('blocks finish before min_swipes, allows finish after min_swipes, and support
         ->postJson("/admin/taste/projects/{$project->id}/sessions/{$session->id}/reopen")
         ->assertOk();
 
-    expect($session->fresh()?->flags['kept_going'] ?? false)->toBeTrue();
+    expect($session->fresh()?->flags['reopened_at_swipes'] ?? null)->toBe(3);
 
     $resumed = $this->actingAs($designer)
         ->getJson("/admin/taste/sessions/{$session->id}/next")

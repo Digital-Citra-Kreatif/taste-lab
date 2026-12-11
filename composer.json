@@ -27,7 +27,8 @@
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
         "sunrice/admin": "^0.8.15",
-        "taste-lab/laravel-decisions": "@dev"
+        "taste-lab/laravel-decisions": "@dev",
+        "taste-lab/preference-engine": "@dev"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

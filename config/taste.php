@@ -1,7 +1,7 @@
 <?php
 
 declare(strict_types=1);
-use App\Services\Taste\FakeSwipeSessionDriver;
+use App\Services\Taste\EvaluateSwipeSessionDriver;
 
 return [
 
@@ -128,22 +128,38 @@ return [
 
     'evaluation' => [
         'prior_variance' => (float) env('TASTE_EVAL_PRIOR_VARIANCE', 1.0),
+        'non_core_prior_variance' => env('TASTE_EVAL_NON_CORE_PRIOR_VARIANCE') !== null && env('TASTE_EVAL_NON_CORE_PRIOR_VARIANCE') !== ''
+            ? (float) env('TASTE_EVAL_NON_CORE_PRIOR_VARIANCE')
+            : null,
+        'bias_prior_variance' => (float) env('TASTE_EVAL_BIAS_PRIOR_VARIANCE', 1.0),
         'inherit_variance' => (float) env('TASTE_EVAL_INHERIT_VARIANCE', 0.5),
+        'like_weight' => (float) env('TASTE_EVAL_LIKE_WEIGHT', 1.0),
+        'super_like_weight' => (float) env('TASTE_EVAL_SUPER_LIKE_WEIGHT', 2.0),
+        'dislike_weight' => (float) env('TASTE_EVAL_DISLIKE_WEIGHT', 1.0),
         'chip_weight' => (float) env('TASTE_EVAL_CHIP_WEIGHT', 0.5),
         'comment_weight' => (float) env('TASTE_EVAL_COMMENT_WEIGHT', 0.5),
         'comment_probability_threshold' => (float) env('TASTE_EVAL_COMMENT_THRESHOLD', 0.7),
+        'min_variance' => (float) env('TASTE_EVAL_MIN_VARIANCE', 1e-4),
+
+        'measured_clip' => (float) env('TASTE_EVAL_MEASURED_CLIP', 3.0),
+        'measured_scale' => (float) env('TASTE_EVAL_MEASURED_SCALE', 0.5),
 
         'round_size' => (int) env('TASTE_EVAL_ROUND_SIZE', 10),
         'cold_start_size' => (int) env('TASTE_EVAL_COLD_START_SIZE', 24),
         'cold_start_min_per_style' => (int) env('TASTE_EVAL_COLD_START_MIN_PER_STYLE', 2),
         'cold_start_top_quality_share' => (float) env('TASTE_EVAL_COLD_START_TOP_QUALITY_SHARE', 0.30),
+        'cold_start_stratify_attribute' => env('TASTE_EVAL_COLD_START_STRATIFY_ATTRIBUTE') ?: null,
 
+        'acquisition_strategy' => env('TASTE_EVAL_ACQUISITION_STRATEGY', 'predictive_variance'),
         'policy' => [
             'learn' => (float) env('TASTE_EVAL_POLICY_LEARN', 0.60),
             'confirm' => (float) env('TASTE_EVAL_POLICY_CONFIRM', 0.25),
             'explore' => (float) env('TASTE_EVAL_POLICY_EXPLORE', 0.15),
         ],
+        'candidate_pool_nearest' => (int) env('TASTE_EVAL_CANDIDATE_POOL_NEAREST', 400),
+        'candidate_pool_random' => (int) env('TASTE_EVAL_CANDIDATE_POOL_RANDOM', 400),
         'explore_clusters' => (int) env('TASTE_EVAL_EXPLORE_CLUSTERS', 24),
+        'explore_cluster_max_iterations' => (int) env('TASTE_EVAL_EXPLORE_CLUSTER_MAX_ITERATIONS', 20),
         'round_max_cosine' => (float) env('TASTE_EVAL_ROUND_MAX_COSINE', 0.90),
         'confirm_every' => (int) env('TASTE_EVAL_CONFIRM_EVERY', 4),
 
@@ -153,8 +169,38 @@ return [
         'max_swipes' => (int) env('TASTE_EVAL_MAX_SWIPES', 80),
         'settled_share' => (float) env('TASTE_EVAL_SETTLED_SHARE', 0.80),
         'min_accuracy' => (float) env('TASTE_EVAL_MIN_ACCURACY', 0.75),
+        'neutral_mean_threshold' => (float) env('TASTE_EVAL_NEUTRAL_MEAN_THRESHOLD', 0.35),
+        'neutral_std_threshold' => (float) env('TASTE_EVAL_NEUTRAL_STD_THRESHOLD', 0.72),
         'mixed_taste_min_swipes' => (int) env('TASTE_EVAL_MIXED_TASTE_MIN_SWIPES', 50),
         'mixed_taste_max_accuracy' => (float) env('TASTE_EVAL_MIXED_TASTE_MAX_ACCURACY', 0.60),
+        'meter_settled_weight' => (float) env('TASTE_EVAL_METER_SETTLED_WEIGHT', 0.65),
+        'meter_accuracy_weight' => (float) env('TASTE_EVAL_METER_ACCURACY_WEIGHT', 0.35),
+        'meter_max_drop' => (float) env('TASTE_EVAL_METER_MAX_DROP', 0.02),
+        'skip_cluster_penalty_threshold' => (int) env('TASTE_EVAL_SKIP_CLUSTER_PENALTY_THRESHOLD', 3),
+        'skip_round_meter_penalty' => (float) env('TASTE_EVAL_SKIP_ROUND_METER_PENALTY', 0.05),
+
+        'override_default_strength' => (float) env('TASTE_EVAL_OVERRIDE_DEFAULT_STRENGTH', 1.0),
+        'override_variance' => (float) env('TASTE_EVAL_OVERRIDE_VARIANCE', 0.05),
+        'export_neutral_mean_threshold' => (float) env('TASTE_EVAL_EXPORT_NEUTRAL_MEAN_THRESHOLD', 0.15),
+        'export_confidence_threshold' => (float) env('TASTE_EVAL_EXPORT_CONFIDENCE_THRESHOLD', 0.85),
+        'strength_saturation' => (float) env('TASTE_EVAL_STRENGTH_SATURATION', 2.0),
+
+        'chips' => [
+            'layout' => ['targets' => ['Layout'], 'direction' => 'verdict'],
+            'typography' => ['targets' => ['Type'], 'direction' => 'verdict'],
+            'colours' => ['targets' => ['Colour'], 'direction' => 'verdict'],
+            'colors' => ['targets' => ['Colour'], 'direction' => 'verdict'],
+            'imagery' => ['targets' => ['Imagery'], 'direction' => 'verdict'],
+            'spacing' => ['targets' => ['whitespace', 'density'], 'direction' => 'verdict'],
+            'mood' => ['targets' => ['Mood'], 'direction' => 'verdict'],
+            'details' => ['targets' => ['Detail'], 'direction' => 'verdict'],
+            'style' => ['targets' => ['Style'], 'direction' => 'verdict'],
+            'shape' => ['targets' => ['Shape'], 'direction' => 'verdict'],
+            'too_busy' => ['targets' => ['density', 'Detail'], 'direction' => 'negative'],
+            'too_plain' => ['targets' => ['density', 'Detail'], 'direction' => 'positive'],
+            'feels_dated' => ['targets' => [], 'direction' => 'none'],
+            'feels_generic' => ['targets' => [], 'direction' => 'none'],
+        ],
     ],
 
     /*
@@ -173,6 +219,15 @@ return [
             'is_high_quality' => (float) env('TASTE_QUALITY_HIGH_QUALITY', 0.60),
         ],
         'dedupe_max_cosine' => (float) env('TASTE_DEDUPE_MAX_COSINE', 0.97),
+        'library_per_page' => (int) env('TASTE_LIBRARY_PER_PAGE', 24),
+        'similar_designs_limit' => (int) env('TASTE_SIMILAR_DESIGNS_LIMIT', 8),
+        'embedding_matrix_cache_ttl_seconds' => (int) env('TASTE_EMBEDDING_MATRIX_CACHE_TTL', 3600),
+        'pca_projection_cache_ttl_seconds' => (int) env('TASTE_PCA_PROJECTION_CACHE_TTL', 86400),
+        'coverage_targets' => [
+            'core_option' => (int) env('TASTE_COVERAGE_TARGET_CORE_OPTION', 60),
+            'industry' => (int) env('TASTE_COVERAGE_TARGET_INDUSTRY', 30),
+            'source' => (int) env('TASTE_COVERAGE_TARGET_SOURCE', 20),
+        ],
     ],
 
     /*
@@ -182,7 +237,7 @@ return [
     */
 
     'selection' => [
-        'driver' => env('TASTE_SWIPE_DRIVER', FakeSwipeSessionDriver::class),
+        'driver' => env('TASTE_SWIPE_DRIVER', EvaluateSwipeSessionDriver::class),
         'hide_source_while_swiping' => (bool) env('TASTE_SWIPE_HIDE_SOURCE', true),
         'prefetch_count' => (int) env('TASTE_SWIPE_PREFETCH_COUNT', 3),
     ],

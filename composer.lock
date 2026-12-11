@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "19fce07c24e357090eed19003a2fc919",
+    "content-hash": "b09ece12344f6880b052aa5c8dc8ed23",
     "packages": [
         {
             "name": "brick/math",
@@ -6956,6 +6956,59 @@
             }
         },
         {
+            "name": "taste-lab/preference-engine",
+            "version": "dev-main",
+            "dist": {
+                "type": "path",
+                "url": "/home/henry/Desktop/projects/preference-engine",
+                "reference": "d433f6f801781141f931442441d9f00ebbac24b5"
+            },
+            "require": {
+                "php": "^8.4"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.20",
+                "pestphp/pest": "^4.0",
+                "phpstan/phpstan": "^2.1"
+            },
+            "bin": [
+                "bin/simulate"
+            ],
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "TasteLab\\PreferenceEngine\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "TasteLab\\PreferenceEngine\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "pest"
+                ],
+                "lint": [
+                    "pint --test"
+                ],
+                "lint:fix": [
+                    "pint"
+                ],
+                "analyse": [
+                    "phpstan analyse --memory-limit=512M"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Framework-free online Bayesian preference learning, active selection, convergence assessment, and profile export library.",
+            "transport-options": {
+                "symlink": true,
+                "relative": false
+            }
+        },
+        {
             "name": "tijsverkoyen/css-to-inline-styles",
             "version": "v2.4.0",
             "source": {
@@ -10910,7 +10963,8 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
-        "taste-lab/laravel-decisions": 20
+        "taste-lab/laravel-decisions": 20,
+        "taste-lab/preference-engine": 20
     },
     "prefer-stable": true,
     "prefer-lowest": false,

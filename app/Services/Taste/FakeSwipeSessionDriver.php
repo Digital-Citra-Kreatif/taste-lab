@@ -425,6 +425,11 @@ final class FakeSwipeSessionDriver implements SwipeSessionDriver
         return $this->buildSummary($session, $activeSwipes);
     }
 
+    public function keepGoing(EvaluationSession $session, ?User $actor = null): EvaluationSession
+    {
+        return $this->sessions->reopen($session, $actor);
+    }
+
     /**
      * @param  list<string>  $swipedIds
      * @return list<string>

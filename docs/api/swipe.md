@@ -4,7 +4,7 @@ Single source of truth for the JSON contract between the W10 swipe UI and the W9
 
 - **PHP DTOs**: `app/Services/Taste/Data/*` (`SwipeNextResponse`, `SwipeCardData`, `SwipeCardSourceData`, `SwipeRoundData`, `SwipeConfidenceData`, `RecordSwipeInput`, `RecordSwipeResult`, `UndoSwipeResult`, `FinishSessionResult`, `SwipeSummaryData`, `SwipeSummaryChipData`)
 - **PHP Interface**: `App\Services\Taste\Contracts\SwipeSessionDriver`
-- **Default fake driver**: `App\Services\Taste\FakeSwipeSessionDriver` (bound via `config('taste.selection.driver')` / `TASTE_SWIPE_DRIVER`)
+- **Default driver**: `App\Services\Taste\EvaluateSwipeSessionDriver` (backed by W9's `App\Services\Taste\EvaluateService`, bound via `config('taste.selection.driver')` / `TASTE_SWIPE_DRIVER`; `FakeSwipeSessionDriver` remains available for isolated UI/mocking tests)
 - **TypeScript types**: `resources/js/types/swipe.ts`
 
 ---
@@ -35,6 +35,8 @@ interface SwipeSessionDriver
     public function finish(EvaluationSession $session, ?User $actor = null): FinishSessionResult;
 
     public function summary(EvaluationSession $session): SwipeSummaryData;
+
+    public function keepGoing(EvaluationSession $session, ?User $actor = null): EvaluationSession;
 }
 ```
 
