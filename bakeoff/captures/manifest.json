@@ -1,0 +1,1264 @@
+{
+  "sites": {
+    "snohetta": {
+      "id": 1,
+      "slug": "snohetta",
+      "name": "Snohetta",
+      "url": "https://www.snohetta.com",
+      "final_url": "https://www.snohetta.com",
+      "expected_visual_style": "minimal",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:48:12Z",
+      "status_code": 200,
+      "title": "Snøhetta",
+      "latency_s": 9.17,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        5398
+      ],
+      "orig_full_size": [
+        1440,
+        5398
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 173764,
+      "raw_html_gz_bytes": 18731,
+      "fold_png_bytes": 702347,
+      "fold_webp_bytes": 104880,
+      "full_webp_bytes": 386572,
+      "files": {
+        "fold_png": "snohetta-fold.png",
+        "full_png": "snohetta-full.png",
+        "fold_webp": "snohetta-fold.webp",
+        "full_webp": "snohetta-full.webp",
+        "thumb_webp": "snohetta-thumb.webp",
+        "html_gz": "snohetta.html.gz",
+        "branding": "snohetta-branding.json"
+      }
+    },
+    "niallhodson": {
+      "id": 2,
+      "slug": "niallhodson",
+      "name": "Niall Hodson Photography",
+      "url": "https://niallhodsonphotography.com",
+      "final_url": "https://niallhodsonphotography.com",
+      "expected_visual_style": "minimal",
+      "gallery_source": "Minimal Gallery",
+      "captured_at": "2026-12-11T15:48:30Z",
+      "status_code": 200,
+      "title": "Niall Hodson Photography | London",
+      "latency_s": 8.82,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        900
+      ],
+      "orig_full_size": [
+        1440,
+        900
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 69698,
+      "raw_html_gz_bytes": 16945,
+      "fold_png_bytes": 701410,
+      "fold_webp_bytes": 82934,
+      "full_webp_bytes": 82934,
+      "files": {
+        "fold_png": "niallhodson-fold.png",
+        "full_png": "niallhodson-full.png",
+        "fold_webp": "niallhodson-fold.webp",
+        "full_webp": "niallhodson-full.webp",
+        "thumb_webp": "niallhodson-thumb.webp",
+        "html_gz": "niallhodson.html.gz",
+        "branding": "niallhodson-branding.json"
+      }
+    },
+    "halaska": {
+      "id": 3,
+      "slug": "halaska",
+      "name": "Halaska",
+      "url": "https://halaska.com",
+      "final_url": "https://halaska.com",
+      "expected_visual_style": "minimal",
+      "gallery_source": "Minimal Gallery",
+      "captured_at": "2026-12-11T15:48:46Z",
+      "status_code": 200,
+      "title": "Halaska / Product launch studio",
+      "latency_s": 7.1,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        1743
+      ],
+      "orig_full_size": [
+        1440,
+        1743
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 66870,
+      "raw_html_gz_bytes": 14933,
+      "fold_png_bytes": 160902,
+      "fold_webp_bytes": 36930,
+      "full_webp_bytes": 81672,
+      "files": {
+        "fold_png": "halaska-fold.png",
+        "full_png": "halaska-full.png",
+        "fold_webp": "halaska-fold.webp",
+        "full_webp": "halaska-full.webp",
+        "thumb_webp": "halaska-thumb.webp",
+        "html_gz": "halaska.html.gz",
+        "branding": "halaska-branding.json"
+      }
+    },
+    "visualjournal": {
+      "id": 4,
+      "slug": "visualjournal",
+      "name": "Visual Journal",
+      "url": "https://visualjournal.it",
+      "final_url": "https://visualjournal.it",
+      "expected_visual_style": "editorial",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:49:11Z",
+      "status_code": 200,
+      "title": "Visual Journal – Branding, Editorial and Graphic Design",
+      "latency_s": 16.15,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        5926
+      ],
+      "orig_full_size": [
+        1440,
+        5926
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 22780,
+      "raw_html_gz_bytes": 3278,
+      "fold_png_bytes": 1032002,
+      "fold_webp_bytes": 75984,
+      "full_webp_bytes": 815446,
+      "files": {
+        "fold_png": "visualjournal-fold.png",
+        "full_png": "visualjournal-full.png",
+        "fold_webp": "visualjournal-fold.webp",
+        "full_webp": "visualjournal-full.webp",
+        "thumb_webp": "visualjournal-thumb.webp",
+        "html_gz": "visualjournal.html.gz",
+        "branding": "visualjournal-branding.json"
+      }
+    },
+    "itsnicethat": {
+      "id": 5,
+      "slug": "itsnicethat",
+      "name": "It's Nice That",
+      "url": "https://www.itsnicethat.com",
+      "final_url": "https://www.itsnicethat.com",
+      "expected_visual_style": "editorial",
+      "gallery_source": "Siteinspire / Awwwards",
+      "captured_at": "2026-12-11T15:49:40Z",
+      "status_code": 200,
+      "title": "It's Nice That",
+      "latency_s": 20.17,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        12000
+      ],
+      "orig_full_size": [
+        1440,
+        15080
+      ],
+      "full_truncated": true,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 444608,
+      "raw_html_gz_bytes": 89467,
+      "fold_png_bytes": 488710,
+      "fold_webp_bytes": 62840,
+      "full_webp_bytes": 1369384,
+      "files": {
+        "fold_png": "itsnicethat-fold.png",
+        "full_png": "itsnicethat-full.png",
+        "fold_webp": "itsnicethat-fold.webp",
+        "full_webp": "itsnicethat-full.webp",
+        "thumb_webp": "itsnicethat-thumb.webp",
+        "html_gz": "itsnicethat.html.gz",
+        "branding": "itsnicethat-branding.json"
+      }
+    },
+    "kinfolk": {
+      "id": 6,
+      "slug": "kinfolk",
+      "name": "Kinfolk",
+      "url": "https://www.kinfolk.com",
+      "final_url": "https://www.kinfolk.com",
+      "expected_visual_style": "editorial",
+      "gallery_source": "Siteinspire / Minimal Gallery",
+      "captured_at": "2026-12-11T15:50:08Z",
+      "status_code": 200,
+      "title": "Home - Kinfolk",
+      "latency_s": 10.51,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        12000
+      ],
+      "orig_full_size": [
+        1440,
+        14565
+      ],
+      "full_truncated": true,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 204514,
+      "raw_html_gz_bytes": 23973,
+      "fold_png_bytes": 258663,
+      "fold_webp_bytes": 26358,
+      "full_webp_bytes": 742074,
+      "files": {
+        "fold_png": "kinfolk-fold.png",
+        "full_png": "kinfolk-full.png",
+        "fold_webp": "kinfolk-fold.webp",
+        "full_webp": "kinfolk-full.webp",
+        "thumb_webp": "kinfolk-thumb.webp",
+        "html_gz": "kinfolk.html.gz",
+        "branding": "kinfolk-branding.json"
+      }
+    },
+    "livesurface": {
+      "id": 7,
+      "slug": "livesurface",
+      "name": "LiveSurface",
+      "url": "https://www.livesurface.com",
+      "final_url": "https://www.livesurface.com",
+      "expected_visual_style": "swiss/grid",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:50:30Z",
+      "status_code": 200,
+      "title": "LiveSurface: Photo-Real Design Mockup Software",
+      "latency_s": 11.22,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        10421
+      ],
+      "orig_full_size": [
+        1440,
+        10421
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 233284,
+      "raw_html_gz_bytes": 32450,
+      "fold_png_bytes": 94475,
+      "fold_webp_bytes": 41622,
+      "full_webp_bytes": 515860,
+      "files": {
+        "fold_png": "livesurface-fold.png",
+        "full_png": "livesurface-full.png",
+        "fold_webp": "livesurface-fold.webp",
+        "full_webp": "livesurface-full.webp",
+        "thumb_webp": "livesurface-thumb.webp",
+        "html_gz": "livesurface.html.gz",
+        "branding": "livesurface-branding.json"
+      }
+    },
+    "theindex": {
+      "id": 8,
+      "slug": "theindex",
+      "name": "The Index",
+      "url": "https://theindex.website",
+      "final_url": "https://theindex.website",
+      "expected_visual_style": "swiss/grid",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:50:48Z",
+      "status_code": 200,
+      "title": "THE INDEX",
+      "latency_s": 10.1,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        7955
+      ],
+      "orig_full_size": [
+        1440,
+        7955
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 676240,
+      "raw_html_gz_bytes": 144219,
+      "fold_png_bytes": 308880,
+      "fold_webp_bytes": 52968,
+      "full_webp_bytes": 324834,
+      "files": {
+        "fold_png": "theindex-fold.png",
+        "full_png": "theindex-full.png",
+        "fold_webp": "theindex-fold.webp",
+        "full_webp": "theindex-full.webp",
+        "thumb_webp": "theindex-thumb.webp",
+        "html_gz": "theindex.html.gz",
+        "branding": "theindex-branding.json"
+      }
+    },
+    "counterprint": {
+      "id": 9,
+      "slug": "counterprint",
+      "name": "Counter-Print",
+      "url": "https://www.counter-print.co.uk",
+      "final_url": "https://www.counter-print.co.uk",
+      "expected_visual_style": "swiss/grid",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:51:14Z",
+      "status_code": 200,
+      "title": "\n      COUNTER-PRINT\n\n        – Counterprint",
+      "latency_s": 11.44,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        6929
+      ],
+      "orig_full_size": [
+        1440,
+        6929
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 633365,
+      "raw_html_gz_bytes": 88834,
+      "fold_png_bytes": 1007354,
+      "fold_webp_bytes": 113316,
+      "full_webp_bytes": 942712,
+      "files": {
+        "fold_png": "counterprint-fold.png",
+        "full_png": "counterprint-full.png",
+        "fold_webp": "counterprint-fold.webp",
+        "full_webp": "counterprint-full.webp",
+        "thumb_webp": "counterprint-thumb.webp",
+        "html_gz": "counterprint.html.gz",
+        "branding": "counterprint-branding.json"
+      }
+    },
+    "developments": {
+      "id": 10,
+      "slug": "developments",
+      "name": "Developments Media",
+      "url": "https://developments.media",
+      "final_url": "https://developments.media",
+      "expected_visual_style": "brutalist",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:51:36Z",
+      "status_code": 200,
+      "title": "Developments",
+      "latency_s": 13.1,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        12000
+      ],
+      "orig_full_size": [
+        1440,
+        30843
+      ],
+      "full_truncated": true,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 151762,
+      "raw_html_gz_bytes": 13951,
+      "fold_png_bytes": 149515,
+      "fold_webp_bytes": 50976,
+      "full_webp_bytes": 549048,
+      "files": {
+        "fold_png": "developments-fold.png",
+        "full_png": "developments-full.png",
+        "fold_webp": "developments-fold.webp",
+        "full_webp": "developments-full.webp",
+        "thumb_webp": "developments-thumb.webp",
+        "html_gz": "developments.html.gz",
+        "branding": "developments-branding.json"
+      }
+    },
+    "indexspace": {
+      "id": 11,
+      "slug": "indexspace",
+      "name": "Index Space",
+      "url": "https://www.index-space.org",
+      "final_url": "https://www.index-space.org",
+      "expected_visual_style": "brutalist",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:51:53Z",
+      "status_code": 200,
+      "title": "Index Space",
+      "latency_s": 9.09,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        6009
+      ],
+      "orig_full_size": [
+        1440,
+        6009
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 276327,
+      "raw_html_gz_bytes": 46632,
+      "fold_png_bytes": 733199,
+      "fold_webp_bytes": 75510,
+      "full_webp_bytes": 362156,
+      "files": {
+        "fold_png": "indexspace-fold.png",
+        "full_png": "indexspace-full.png",
+        "fold_webp": "indexspace-fold.webp",
+        "full_webp": "indexspace-full.webp",
+        "thumb_webp": "indexspace-thumb.webp",
+        "html_gz": "indexspace.html.gz",
+        "branding": "indexspace-branding.json"
+      }
+    },
+    "stripe": {
+      "id": 12,
+      "slug": "stripe",
+      "name": "Stripe",
+      "url": "https://stripe.com",
+      "final_url": "https://stripe.com",
+      "expected_visual_style": "corporate-clean",
+      "gallery_source": "Land-book / Godly",
+      "captured_at": "2026-12-11T15:52:24Z",
+      "status_code": 200,
+      "title": "Stripe | Financial Infrastructure to Grow Your Revenue",
+      "latency_s": 15.96,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        12000
+      ],
+      "orig_full_size": [
+        1440,
+        15004
+      ],
+      "full_truncated": true,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 913683,
+      "raw_html_gz_bytes": 236175,
+      "fold_png_bytes": 585238,
+      "fold_webp_bytes": 67558,
+      "full_webp_bytes": 889964,
+      "files": {
+        "fold_png": "stripe-fold.png",
+        "full_png": "stripe-full.png",
+        "fold_webp": "stripe-fold.webp",
+        "full_webp": "stripe-full.webp",
+        "thumb_webp": "stripe-thumb.webp",
+        "html_gz": "stripe.html.gz",
+        "branding": "stripe-branding.json"
+      }
+    },
+    "vercel": {
+      "id": 13,
+      "slug": "vercel",
+      "name": "Vercel",
+      "url": "https://vercel.com",
+      "final_url": "https://vercel.com",
+      "expected_visual_style": "corporate-clean",
+      "gallery_source": "Land-book / Godly",
+      "captured_at": "2026-12-11T15:52:40Z",
+      "status_code": 200,
+      "title": "Agentic Infrastructure - Vercel",
+      "latency_s": 10.94,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        5930
+      ],
+      "orig_full_size": [
+        1440,
+        5930
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 648470,
+      "raw_html_gz_bytes": 86467,
+      "fold_png_bytes": 80927,
+      "fold_webp_bytes": 23170,
+      "full_webp_bytes": 93892,
+      "files": {
+        "fold_png": "vercel-fold.png",
+        "full_png": "vercel-full.png",
+        "fold_webp": "vercel-fold.webp",
+        "full_webp": "vercel-full.webp",
+        "thumb_webp": "vercel-thumb.webp",
+        "html_gz": "vercel.html.gz",
+        "branding": "vercel-branding.json"
+      }
+    },
+    "enode": {
+      "id": 14,
+      "slug": "enode",
+      "name": "Enode",
+      "url": "https://enode.com",
+      "final_url": "https://enode.com",
+      "expected_visual_style": "corporate-clean",
+      "gallery_source": "Minimal Gallery",
+      "captured_at": "2026-12-11T15:52:57Z",
+      "status_code": 200,
+      "title": "Enode: Orchestrating energy for the next grid",
+      "latency_s": 9.15,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        5581
+      ],
+      "orig_full_size": [
+        1440,
+        5581
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 647012,
+      "raw_html_gz_bytes": 109918,
+      "fold_png_bytes": 973177,
+      "fold_webp_bytes": 138002,
+      "full_webp_bytes": 340956,
+      "files": {
+        "fold_png": "enode-fold.png",
+        "full_png": "enode-full.png",
+        "fold_webp": "enode-fold.webp",
+        "full_webp": "enode-full.webp",
+        "thumb_webp": "enode-thumb.webp",
+        "html_gz": "enode.html.gz",
+        "branding": "enode-branding.json"
+      }
+    },
+    "rimowa": {
+      "id": 15,
+      "slug": "rimowa",
+      "name": "Rimowa",
+      "url": "https://www.rimowa.com",
+      "final_url": "https://www.rimowa.com",
+      "expected_visual_style": "luxury",
+      "gallery_source": "Awwwards / Siteinspire",
+      "captured_at": "2026-12-11T15:53:23Z",
+      "status_code": 200,
+      "title": "High-Quality Luggage, Suitcases & Bags | RIMOWA US",
+      "latency_s": 11.27,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        7378
+      ],
+      "orig_full_size": [
+        1440,
+        7378
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 349897,
+      "raw_html_gz_bytes": 52982,
+      "fold_png_bytes": 629531,
+      "fold_webp_bytes": 58884,
+      "full_webp_bytes": 485068,
+      "files": {
+        "fold_png": "rimowa-fold.png",
+        "full_png": "rimowa-full.png",
+        "fold_webp": "rimowa-fold.webp",
+        "full_webp": "rimowa-full.webp",
+        "thumb_webp": "rimowa-thumb.webp",
+        "html_gz": "rimowa.html.gz",
+        "branding": "rimowa-branding.json"
+      }
+    },
+    "bangolufsen": {
+      "id": 16,
+      "slug": "bangolufsen",
+      "name": "Bang & Olufsen",
+      "url": "https://www.bang-olufsen.com",
+      "final_url": "https://www.bang-olufsen.com",
+      "expected_visual_style": "luxury",
+      "gallery_source": "Awwwards / Siteinspire",
+      "captured_at": "2026-12-11T15:53:55Z",
+      "status_code": 200,
+      "title": "Bang & Olufsen - High-end Headphones, Speakers, and Televisions",
+      "latency_s": 14.88,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        7584
+      ],
+      "orig_full_size": [
+        1440,
+        7584
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 906773,
+      "raw_html_gz_bytes": 148545,
+      "fold_png_bytes": 760564,
+      "fold_webp_bytes": 41318,
+      "full_webp_bytes": 445400,
+      "files": {
+        "fold_png": "bangolufsen-fold.png",
+        "full_png": "bangolufsen-full.png",
+        "fold_webp": "bangolufsen-fold.webp",
+        "full_webp": "bangolufsen-full.webp",
+        "thumb_webp": "bangolufsen-thumb.webp",
+        "html_gz": "bangolufsen.html.gz",
+        "branding": "bangolufsen-branding.json"
+      }
+    },
+    "figma": {
+      "id": 17,
+      "slug": "figma",
+      "name": "Figma",
+      "url": "https://www.figma.com",
+      "final_url": "https://www.figma.com",
+      "expected_visual_style": "playful",
+      "gallery_source": "Godly / Land-book",
+      "captured_at": "2026-12-11T15:54:19Z",
+      "status_code": 200,
+      "title": "Figma: The collaborative canvas for design, code, and AI",
+      "latency_s": 13.53,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        8984
+      ],
+      "orig_full_size": [
+        1440,
+        8984
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 3434880,
+      "raw_html_gz_bytes": 526558,
+      "fold_png_bytes": 375077,
+      "fold_webp_bytes": 66920,
+      "full_webp_bytes": 617804,
+      "files": {
+        "fold_png": "figma-fold.png",
+        "full_png": "figma-full.png",
+        "fold_webp": "figma-fold.webp",
+        "full_webp": "figma-full.webp",
+        "thumb_webp": "figma-thumb.webp",
+        "html_gz": "figma.html.gz",
+        "branding": "figma-branding.json"
+      }
+    },
+    "notion": {
+      "id": 18,
+      "slug": "notion",
+      "name": "Notion",
+      "url": "https://www.notion.com",
+      "final_url": "https://www.notion.com",
+      "expected_visual_style": "playful",
+      "gallery_source": "Land-book",
+      "captured_at": "2026-12-11T15:54:37Z",
+      "status_code": 200,
+      "title": "A shared brain for your team and agents | Notion",
+      "latency_s": 11.88,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        4820
+      ],
+      "orig_full_size": [
+        1440,
+        4820
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 408656,
+      "raw_html_gz_bytes": 44676,
+      "fold_png_bytes": 201534,
+      "fold_webp_bytes": 39536,
+      "full_webp_bytes": 263448,
+      "files": {
+        "fold_png": "notion-fold.png",
+        "full_png": "notion-full.png",
+        "fold_webp": "notion-fold.webp",
+        "full_webp": "notion-full.webp",
+        "thumb_webp": "notion-thumb.webp",
+        "html_gz": "notion.html.gz",
+        "branding": "notion-branding.json"
+      }
+    },
+    "linear": {
+      "id": 19,
+      "slug": "linear",
+      "name": "Linear",
+      "url": "https://linear.app",
+      "final_url": "https://linear.app",
+      "expected_visual_style": "techno/futuristic",
+      "gallery_source": "Godly / Land-book",
+      "captured_at": "2026-12-11T15:55:01Z",
+      "status_code": 200,
+      "title": "Linear – Plan, build, and review software",
+      "latency_s": 12.28,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        8819
+      ],
+      "orig_full_size": [
+        1440,
+        8819
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 1100221,
+      "raw_html_gz_bytes": 213628,
+      "fold_png_bytes": 363833,
+      "fold_webp_bytes": 34362,
+      "full_webp_bytes": 299986,
+      "files": {
+        "fold_png": "linear-fold.png",
+        "full_png": "linear-full.png",
+        "fold_webp": "linear-fold.webp",
+        "full_webp": "linear-full.webp",
+        "thumb_webp": "linear-thumb.webp",
+        "html_gz": "linear.html.gz",
+        "branding": "linear-branding.json"
+      }
+    },
+    "raycast": {
+      "id": 20,
+      "slug": "raycast",
+      "name": "Raycast",
+      "url": "https://www.raycast.com",
+      "final_url": "https://www.raycast.com",
+      "expected_visual_style": "techno/futuristic",
+      "gallery_source": "Godly / Land-book",
+      "captured_at": "2026-12-11T15:56:56Z",
+      "status_code": 200,
+      "title": "Raycast - Your shortcut to everything",
+      "latency_s": 100.11,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        12000
+      ],
+      "orig_full_size": [
+        1440,
+        16065
+      ],
+      "full_truncated": true,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 622422,
+      "raw_html_gz_bytes": 119550,
+      "fold_png_bytes": 569685,
+      "fold_webp_bytes": 23054,
+      "full_webp_bytes": 385644,
+      "files": {
+        "fold_png": "raycast-fold.png",
+        "full_png": "raycast-full.png",
+        "fold_webp": "raycast-fold.webp",
+        "full_webp": "raycast-full.webp",
+        "thumb_webp": "raycast-thumb.webp",
+        "html_gz": "raycast.html.gz",
+        "branding": "raycast-branding.json"
+      }
+    },
+    "huly": {
+      "id": 21,
+      "slug": "huly",
+      "name": "Huly",
+      "url": "https://huly.io",
+      "final_url": "https://huly.io",
+      "expected_visual_style": "techno/futuristic",
+      "gallery_source": "Godly",
+      "captured_at": "2026-12-11T15:57:24Z",
+      "status_code": 200,
+      "title": "Everything App for your teams",
+      "latency_s": 12.16,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        9802
+      ],
+      "orig_full_size": [
+        1440,
+        9802
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 250174,
+      "raw_html_gz_bytes": 44894,
+      "fold_png_bytes": 722000,
+      "fold_webp_bytes": 66070,
+      "full_webp_bytes": 599838,
+      "files": {
+        "fold_png": "huly-fold.png",
+        "full_png": "huly-full.png",
+        "fold_webp": "huly-fold.webp",
+        "full_webp": "huly-full.webp",
+        "thumb_webp": "huly-thumb.webp",
+        "html_gz": "huly.html.gz",
+        "branding": "huly-branding.json"
+      }
+    },
+    "ossa": {
+      "id": 22,
+      "slug": "ossa",
+      "name": "Ossa Wine",
+      "url": "https://ossa.wine",
+      "final_url": "https://ossa.wine",
+      "expected_visual_style": "organic/natural",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:57:44Z",
+      "status_code": 200,
+      "title": "Home - OSSA Wines Tasmania",
+      "latency_s": 11.29,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        8363
+      ],
+      "orig_full_size": [
+        1440,
+        8363
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 61931,
+      "raw_html_gz_bytes": 13454,
+      "fold_png_bytes": 18161,
+      "fold_webp_bytes": 6768,
+      "full_webp_bytes": 319994,
+      "files": {
+        "fold_png": "ossa-fold.png",
+        "full_png": "ossa-full.png",
+        "fold_webp": "ossa-fold.webp",
+        "full_webp": "ossa-full.webp",
+        "thumb_webp": "ossa-thumb.webp",
+        "html_gz": "ossa.html.gz",
+        "branding": "ossa-branding.json"
+      }
+    },
+    "patagonia": {
+      "id": 23,
+      "slug": "patagonia",
+      "name": "Patagonia",
+      "url": "https://www.patagonia.com/home/",
+      "final_url": "https://www.patagonia.com/home/",
+      "expected_visual_style": "organic/natural",
+      "gallery_source": "Siteinspire",
+      "captured_at": "2026-12-11T15:58:08Z",
+      "status_code": 200,
+      "title": "\nPatagonia Outdoor Clothing & Gear\n",
+      "latency_s": 14.74,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        5000
+      ],
+      "orig_full_size": [
+        1440,
+        5000
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 1389422,
+      "raw_html_gz_bytes": 239077,
+      "fold_png_bytes": 874052,
+      "fold_webp_bytes": 105222,
+      "full_webp_bytes": 523062,
+      "files": {
+        "fold_png": "patagonia-fold.png",
+        "full_png": "patagonia-full.png",
+        "fold_webp": "patagonia-fold.webp",
+        "full_webp": "patagonia-full.webp",
+        "thumb_webp": "patagonia-thumb.webp",
+        "html_gz": "patagonia.html.gz",
+        "branding": "patagonia-branding.json"
+      }
+    },
+    "poolsuite": {
+      "id": 24,
+      "slug": "poolsuite",
+      "name": "Poolsuite",
+      "url": "https://poolsuite.net",
+      "final_url": "https://poolsuite.net",
+      "expected_visual_style": "retro/vintage",
+      "gallery_source": "Awwwards / Godly",
+      "captured_at": "2026-12-11T15:58:17Z",
+      "status_code": 200,
+      "title": "Poolsuite ☼",
+      "latency_s": 7.19,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        900
+      ],
+      "orig_full_size": [
+        1440,
+        900
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 201080,
+      "raw_html_gz_bytes": 50139,
+      "fold_png_bytes": 15808,
+      "fold_webp_bytes": 71886,
+      "full_webp_bytes": 71886,
+      "files": {
+        "fold_png": "poolsuite-fold.png",
+        "full_png": "poolsuite-full.png",
+        "fold_webp": "poolsuite-fold.webp",
+        "full_webp": "poolsuite-full.webp",
+        "thumb_webp": "poolsuite-thumb.webp",
+        "html_gz": "poolsuite.html.gz",
+        "branding": "poolsuite-branding.json"
+      }
+    },
+    "malaproject": {
+      "id": 25,
+      "slug": "malaproject",
+      "name": "Mala Project",
+      "url": "https://www.malaproject.com",
+      "final_url": "https://www.malaproject.com",
+      "expected_visual_style": "retro/vintage",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:58:27Z",
+      "status_code": 200,
+      "title": "MÁLÀ PROJECT",
+      "latency_s": 6.4,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        900
+      ],
+      "orig_full_size": [
+        1440,
+        900
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 190618,
+      "raw_html_gz_bytes": 57175,
+      "fold_png_bytes": 130477,
+      "fold_webp_bytes": 41684,
+      "full_webp_bytes": 41942,
+      "files": {
+        "fold_png": "malaproject-fold.png",
+        "full_png": "malaproject-full.png",
+        "fold_webp": "malaproject-fold.webp",
+        "full_webp": "malaproject-full.webp",
+        "thumb_webp": "malaproject-thumb.webp",
+        "html_gz": "malaproject.html.gz",
+        "branding": "malaproject-branding.json"
+      }
+    },
+    "cameronsworld": {
+      "id": 26,
+      "slug": "cameronsworld",
+      "name": "Cameron's World",
+      "url": "https://www.cameronsworld.net",
+      "final_url": "https://www.cameronsworld.net",
+      "expected_visual_style": "maximalist",
+      "gallery_source": "Awwwards / Brutalist",
+      "captured_at": "2026-12-11T15:58:54Z",
+      "status_code": 200,
+      "title": "Cameron's World",
+      "latency_s": 15.73,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        12000
+      ],
+      "orig_full_size": [
+        1440,
+        17320
+      ],
+      "full_truncated": true,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 131118,
+      "raw_html_gz_bytes": 21877,
+      "fold_png_bytes": 509638,
+      "fold_webp_bytes": 192394,
+      "full_webp_bytes": 3625946,
+      "files": {
+        "fold_png": "cameronsworld-fold.png",
+        "full_png": "cameronsworld-full.png",
+        "fold_webp": "cameronsworld-fold.webp",
+        "full_webp": "cameronsworld-full.webp",
+        "thumb_webp": "cameronsworld-thumb.webp",
+        "html_gz": "cameronsworld.html.gz",
+        "branding": "cameronsworld-branding.json"
+      }
+    },
+    "madebynull": {
+      "id": 27,
+      "slug": "madebynull",
+      "name": "Radio Null 2022",
+      "url": "https://2022.madebynull.com",
+      "final_url": "https://2022.madebynull.com",
+      "expected_visual_style": "maximalist",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:59:05Z",
+      "status_code": 200,
+      "title": "Radio Null Rewind 2022",
+      "latency_s": 7.19,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        906
+      ],
+      "orig_full_size": [
+        1440,
+        906
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 139863,
+      "raw_html_gz_bytes": 19587,
+      "fold_png_bytes": 184726,
+      "fold_webp_bytes": 45732,
+      "full_webp_bytes": 52602,
+      "files": {
+        "fold_png": "madebynull-fold.png",
+        "full_png": "madebynull-full.png",
+        "fold_webp": "madebynull-fold.webp",
+        "full_webp": "madebynull-full.webp",
+        "thumb_webp": "madebynull-thumb.webp",
+        "html_gz": "madebynull.html.gz",
+        "branding": "madebynull-branding.json"
+      }
+    },
+    "wiz": {
+      "id": 28,
+      "slug": "wiz",
+      "name": "Wiz",
+      "url": "https://www.wiz.io",
+      "final_url": "https://www.wiz.io",
+      "expected_visual_style": "illustrative",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:59:39Z",
+      "status_code": 200,
+      "title": "Wiz: AI Cybersecurity for All Your Cloud and AI Applications",
+      "latency_s": 24.35,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        11021
+      ],
+      "orig_full_size": [
+        1440,
+        11021
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 12222635,
+      "raw_html_gz_bytes": 2085967,
+      "fold_png_bytes": 172149,
+      "fold_webp_bytes": 59548,
+      "full_webp_bytes": 600494,
+      "files": {
+        "fold_png": "wiz-fold.png",
+        "full_png": "wiz-full.png",
+        "fold_webp": "wiz-fold.webp",
+        "full_webp": "wiz-full.webp",
+        "thumb_webp": "wiz-thumb.webp",
+        "html_gz": "wiz.html.gz",
+        "branding": "wiz-branding.json"
+      }
+    },
+    "iconwerk": {
+      "id": 29,
+      "slug": "iconwerk",
+      "name": "Iconwerk",
+      "url": "https://www.iconwerk.com",
+      "final_url": "https://www.iconwerk.com",
+      "expected_visual_style": "illustrative",
+      "gallery_source": "Httpster",
+      "captured_at": "2026-12-11T15:59:58Z",
+      "status_code": 200,
+      "title": "iconwerk",
+      "latency_s": 9.48,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        8411
+      ],
+      "orig_full_size": [
+        1440,
+        8411
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 100603,
+      "raw_html_gz_bytes": 11030,
+      "fold_png_bytes": 346308,
+      "fold_webp_bytes": 42912,
+      "full_webp_bytes": 526028,
+      "files": {
+        "fold_png": "iconwerk-fold.png",
+        "full_png": "iconwerk-full.png",
+        "fold_webp": "iconwerk-fold.webp",
+        "full_webp": "iconwerk-full.webp",
+        "thumb_webp": "iconwerk-thumb.webp",
+        "html_gz": "iconwerk.html.gz",
+        "branding": "iconwerk-branding.json"
+      }
+    },
+    "headspace": {
+      "id": 30,
+      "slug": "headspace",
+      "name": "Headspace",
+      "url": "https://www.headspace.com",
+      "final_url": "https://www.headspace.com",
+      "expected_visual_style": "illustrative",
+      "gallery_source": "Land-book",
+      "captured_at": "2026-12-11T16:00:21Z",
+      "status_code": 200,
+      "title": "Mental Health App for Meditation & Sleep - Headspace",
+      "latency_s": 13.06,
+      "fold_size": [
+        1440,
+        900
+      ],
+      "full_size": [
+        1440,
+        8755
+      ],
+      "orig_full_size": [
+        1440,
+        8755
+      ],
+      "full_truncated": false,
+      "has_fold_action": true,
+      "has_branding": true,
+      "raw_html_bytes": 1710658,
+      "raw_html_gz_bytes": 395508,
+      "fold_png_bytes": 262487,
+      "fold_webp_bytes": 59468,
+      "full_webp_bytes": 454430,
+      "files": {
+        "fold_png": "headspace-fold.png",
+        "full_png": "headspace-full.png",
+        "fold_webp": "headspace-fold.webp",
+        "full_webp": "headspace-full.webp",
+        "thumb_webp": "headspace-thumb.webp",
+        "html_gz": "headspace.html.gz",
+        "branding": "headspace-branding.json"
+      }
+    }
+  }
+}
