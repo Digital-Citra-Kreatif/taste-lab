@@ -7,6 +7,7 @@ namespace App\Providers;
 use App\Models\Taste\Design;
 use App\Models\Taste\DesignAttribute;
 use App\Models\Taste\DesignCapture;
+use App\Models\Taste\DesignEmbedding;
 use App\Models\Taste\Project;
 use App\Models\Taste\TaxonomyAttribute;
 use App\Policies\Taste\ProjectPolicy;
@@ -15,6 +16,9 @@ use App\Services\Taste\Evaluation\LibraryStatsRepository;
 use App\Services\Taste\EvaluationSessionInitializer;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use TasteLab\Curation\Contracts\CurationActions;
+use TasteLab\Curation\NullCurationActions;
+use TasteLab\Library\Services\EmbeddingMatrixService;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -25,6 +29,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->singleton(LibraryStatsRepository::class);
         $this->app->bind(SessionInitializer::class, EvaluationSessionInitializer::class);
+        $this->app->singletonIf(CurationActions::class, NullCurationActions::class);
+        $this->app->singleton(EmbeddingMatrixService::class);
     }
 
     /**
@@ -47,5 +53,20 @@ class AppServiceProvider extends ServiceProvider
         DesignAttribute::deleted($invalidateLibraryStats);
         TaxonomyAttribute::saved($invalidateLibraryStats);
         TaxonomyAttribute::deleted($invalidateLibraryStats);
+        DesignEmbedding::saved(static function (DesignEmbedding $embedding): void {
+            app(EmbeddingMatrixService::class)->invalidate($embedding->model);
+        });
+
+        DesignEmbedding::deleted(static function (DesignEmbedding $embedding): void {
+            app(EmbeddingMatrixService::class)->invalidate($embedding->model);
+        });
+
+        Design::deleted(static function (): void {
+            app(EmbeddingMatrixService::class)->invalidate();
+        });
+
+        Design::restored(static function (): void {
+            app(EmbeddingMatrixService::class)->invalidate();
+        });
     }
 }
