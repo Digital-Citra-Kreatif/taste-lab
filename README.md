@@ -44,7 +44,7 @@ Open `/admin` (root `/` redirects to `/admin`).
 - `/home/henry/Desktop/projects/preference-engine`
 - `/home/henry/Desktop/projects/laravel-decisions`
 
-Neither package has a `composer.json` yet, so they are **not** in `require` yet. Once `preference-engine` and `laravel-decisions` have their `composer.json` files, require them with Composer (and switch the repository `url`s to relative `../preference-engine` and `../laravel-decisions` or VCS/Packagist URLs when moving out of local development).
+Both packages (`taste-lab/laravel-decisions` and `taste-lab/preference-engine`) are required at `@dev` via Composer path repositories (switch repository `url`s to relative paths or VCS/Packagist URLs when moving out of local development).
 
 ## Roles & Permissions
 
@@ -105,6 +105,9 @@ php artisan sunrice:make-admin
 
 # Prune stored AI prompt/response bodies older than retention days (also scheduled daily)
 php artisan taste:ai:prune-prompts
+
+# Rebuild an evaluation session posterior and convergence report from its recorded swipes
+php artisan taste:session:replay <session_id>
 ```
 
 ## AI Tiers, Decisions, Embeddings & Budgets
@@ -113,3 +116,10 @@ php artisan taste:ai:prune-prompts
 - **Decisions (`TasteLab\Ai\Decisions\DecisionsRunner`)**: Configures `taste-lab/laravel-decisions` from `config('taste.decisions')` (with forever response caching per SPEC §11.5), converts WebP inputs to PNG/JPEG before sending, logs every attempt via `DecisionAttempted`, and falls back to the `cheap` tier with structured JSON mapped into package answer types (flagged `uncalibrated`) when all Decisions models fail.
 - **Embeddings (`TasteLab\Ai\Embeddings\EmbeddingsClient`)**: Calls OpenRouter's `/embeddings` endpoint for text and image inputs (`config('taste.embeddings')`), returning `EmbeddingResult` (`vector`, `model`, `dims`, float32 packing helpers) with no request-time fallback.
 - **Call log, budgets & admin UI**: Every attempt across all three paths writes to `taste_ai_calls` (`TasteLab\Ai\Models\AiCall`) with `cost_usd` from `usage.cost`. `TasteLab\Ai\Budgets\BudgetGuard` and `TasteLab\Ai\Jobs\Middleware\EnforceAiBudget` enforce `global_daily_usd`, `curation_monthly_usd`, and `project_create_usd` caps, releasing queued jobs with a delay and notifying admins via database notifications. Admin screens at `/admin/taste/ai/usage`, `/admin/taste/ai/calls`, and `/admin/settings/taste` provide usage breakdowns, filterable call logs, and DB-backed overrides (`TasteLab\Settings\TasteSettings`).
+
+## Evaluate Service (SPEC §8)
+
+- **Adapters & caching (`App\Services\Taste\Evaluation\*`)**: `FeatureSpaceBuilder` builds `TasteLab\PreferenceEngine\Feature\FeatureSpace` per `taxonomy_version`; `LibraryStatsRepository` caches measured attribute means/stds and explore k-means cluster assignments (automatically invalidated on `Design`, `DesignCapture`, `DesignAttribute`, and `TaxonomyAttribute` changes); `DesignItem` adapts each design's current capture, taxonomy version, manual overrides (winning over AI/measured), and image embedding; `EngineSettingsFactory` maps all `config('taste.evaluation')` and session-snapshotted settings into `TasteLab\PreferenceEngine\Config\Settings`.
+- **Session initialization (`App\Services\Taste\EvaluationSessionInitializer`)**: Bound to `SessionInitializer`; supports `blank` (cold-start stratified round), `from_project` (inherited weights with inflated variance and targeted round, falling back to blank if `effective_weights` is empty), and `continue` (previous posterior aligned to current `FeatureSpace`).
+- **Session orchestration (`App\Services\Taste\EvaluateService`)**: Exposes `next()`, `recordSwipe()` (idempotent on active `(session_id, design_id)`, stores `predicted_p` and compressed `posterior_before`, applies verdict weights and `config('taste.evaluation.chips')` focused updates), `undoLast()`, `finish()`, `keepGoing()`, `buildNextRound()`, `summary()`, and `replay()`. Auto-concludes via `EvaluationSessionService::conclude()` (firing `SessionConcluded`) on convergence or `max_swipes` cap.
+- **Comment parsing (`App\Jobs\Taste\ParseSwipeCommentJob`)**: Queued with `EnforceAiBudget`; sends per-group `Choice` (`praises` / `criticizes` / `not_mentioned`) + `is_actionable_feedback` `Noul` via `DecisionsRunner`, stores `parsed_signals`, and applies focused updates onto the current posterior.
