@@ -6,6 +6,7 @@ use App\Enums\Taste\AttributeSource;
 use App\Enums\Taste\DesignStatus;
 use App\Enums\Taste\ProfileStatus;
 use App\Enums\Taste\ProjectStatus;
+use App\Enums\Taste\SessionStartMode;
 use App\Enums\Taste\SessionStatus;
 use App\Enums\Taste\SwipeVerdict;
 use App\Jobs\Taste\GenerateProfileJob;
@@ -18,6 +19,8 @@ use App\Models\Taste\Project;
 use App\Models\Taste\Swipe;
 use App\Models\User;
 use App\Services\Taste\Evaluation\FeatureSpaceBuilder;
+use App\Services\Taste\EvaluationSessionService;
+use App\Services\Taste\Profile\ProfileWriterService;
 use Database\Seeders\TaxonomyV1Seeder;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -413,7 +416,7 @@ it('refines with more swipes on unclear and moved attributes, keeps overrides, a
     ]);
 
     app(GenerateProfileJob::class, ['sessionId' => $session->id, 'projectId' => $project->id])
-        ->handle(app(\App\Services\Taste\Profile\ProfileWriterService::class));
+        ->handle(app(ProfileWriterService::class));
 
     $v2 = Profile::query()
         ->where('project_id', $project->id)
@@ -484,10 +487,10 @@ it('confirms a profile, transitions project to profiled, creates copy-on-write v
 
     // Starting a new project from confirmed v2 inherits v2's overridden effective_weights!
     $newProject = Project::factory()->for($designer, 'owner')->create();
-    $inheritedSession = app(\App\Services\Taste\EvaluationSessionService::class)->start(
+    $inheritedSession = app(EvaluationSessionService::class)->start(
         $newProject,
         $designer,
-        \App\Enums\Taste\SessionStartMode::FromProject,
+        SessionStartMode::FromProject,
         $v2->fresh(),
         $designer,
         999,

@@ -7,7 +7,6 @@ use App\Enums\Taste\DesignStatus;
 use App\Enums\Taste\ProfileStatus;
 use App\Enums\Taste\SessionStartMode;
 use App\Enums\Taste\SwipeVerdict;
-use App\Events\Taste\SessionConcluded;
 use App\Jobs\Taste\GenerateProfileJob;
 use App\Models\Taste\Design;
 use App\Models\Taste\DesignAttribute;
@@ -28,7 +27,6 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use TasteLab\Ai\Models\AiCall;
-use TasteLab\PreferenceEngine\Feature\FeatureSpace;
 use TasteLab\PreferenceEngine\Model\Posterior;
 
 function encodeProfileModelResponse(array $payload, string $model = 'anthropic/claude-sonnet-5.5', float $cost = 0.012): array
