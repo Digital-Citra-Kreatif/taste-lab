@@ -122,7 +122,7 @@ it('adapts a Design with current capture, taxonomy version, manual overrides win
         ->and($vec->get('visual_style:brutalist'))->toBe(0.0)
         ->and($vec->get('density'))->toEqualWithDelta(0.75, 1e-6) // (4.5 - 3) / 2
         ->and($vec->get('ornament_gradients'))->toEqualWithDelta(0.35, 1e-6) // 0.85 - 0.5
-        ->and($vec->get('m_palette_size'))->toEqualWithDelta(0.5, 1e-6) // z = +1, * 0.5 = 0.5
+        ->and($vec->get('m_palette_size'))->toEqualWithDelta($settings->measuredScale, 1e-6) // z = +1 * measuredScale
         ->and($vec->get('_bias'))->toBe(1.0)
         ->and($item->embedding())->toEqualWithDelta([1.0, 0.0, 0.0, 0.0], 1e-6);
 });

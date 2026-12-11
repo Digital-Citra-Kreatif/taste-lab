@@ -67,7 +67,7 @@ it('initializes a blank session with neutral prior, feature space hash, seed, an
     expect($session->seed)->toBe(123456)
         ->and($session->feature_space_hash)->toBe($expectedHash)
         ->and($session->round)->toBe(0)
-        ->and($session->round_queue)->toHaveCount(24)
+        ->and($session->round_queue)->toHaveCount(12)
         ->and($session->round_queue)->not->toContain($rejected->id, $review->id)
         ->and($session->posterior)->toBeArray()
         ->and($session->posterior['feature_space_hash'])->toBe($expectedHash)

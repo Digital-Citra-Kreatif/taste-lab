@@ -2,6 +2,25 @@
 
 declare(strict_types=1);
 use App\Services\Taste\EvaluateSwipeSessionDriver;
+use TasteLab\PreferenceEngine\Config\Settings;
+
+$evalDefaults = Settings::defaults();
+
+$nullableFloatEnv = static function (string $key, ?float $default): ?float {
+    $value = env($key, $default);
+
+    if ($value === null || $value === '') {
+        return null;
+    }
+
+    return is_numeric($value) ? (float) $value : $default;
+};
+
+$nullableStringEnv = static function (string $key, ?string $default): ?string {
+    $value = env($key, $default);
+
+    return is_string($value) && $value !== '' ? $value : null;
+};
 
 return [
 
@@ -127,63 +146,61 @@ return [
     */
 
     'evaluation' => [
-        'prior_variance' => (float) env('TASTE_EVAL_PRIOR_VARIANCE', 1.0),
-        'non_core_prior_variance' => env('TASTE_EVAL_NON_CORE_PRIOR_VARIANCE') !== null && env('TASTE_EVAL_NON_CORE_PRIOR_VARIANCE') !== ''
-            ? (float) env('TASTE_EVAL_NON_CORE_PRIOR_VARIANCE')
-            : null,
-        'bias_prior_variance' => (float) env('TASTE_EVAL_BIAS_PRIOR_VARIANCE', 1.0),
-        'inherit_variance' => (float) env('TASTE_EVAL_INHERIT_VARIANCE', 0.5),
-        'like_weight' => (float) env('TASTE_EVAL_LIKE_WEIGHT', 1.0),
-        'super_like_weight' => (float) env('TASTE_EVAL_SUPER_LIKE_WEIGHT', 2.0),
-        'dislike_weight' => (float) env('TASTE_EVAL_DISLIKE_WEIGHT', 1.0),
-        'chip_weight' => (float) env('TASTE_EVAL_CHIP_WEIGHT', 0.5),
-        'comment_weight' => (float) env('TASTE_EVAL_COMMENT_WEIGHT', 0.5),
-        'comment_probability_threshold' => (float) env('TASTE_EVAL_COMMENT_THRESHOLD', 0.7),
-        'min_variance' => (float) env('TASTE_EVAL_MIN_VARIANCE', 1e-4),
+        'prior_variance' => (float) env('TASTE_EVAL_PRIOR_VARIANCE', $evalDefaults->priorVariance),
+        'non_core_prior_variance' => $nullableFloatEnv('TASTE_EVAL_NON_CORE_PRIOR_VARIANCE', $evalDefaults->nonCorePriorVariance),
+        'bias_prior_variance' => (float) env('TASTE_EVAL_BIAS_PRIOR_VARIANCE', $evalDefaults->biasPriorVariance),
+        'inherit_variance' => (float) env('TASTE_EVAL_INHERIT_VARIANCE', $evalDefaults->inheritVarianceFloor),
+        'like_weight' => (float) env('TASTE_EVAL_LIKE_WEIGHT', $evalDefaults->likeWeight),
+        'super_like_weight' => (float) env('TASTE_EVAL_SUPER_LIKE_WEIGHT', $evalDefaults->superLikeWeight),
+        'dislike_weight' => (float) env('TASTE_EVAL_DISLIKE_WEIGHT', $evalDefaults->dislikeWeight),
+        'chip_weight' => (float) env('TASTE_EVAL_CHIP_WEIGHT', $evalDefaults->chipWeight),
+        'comment_weight' => (float) env('TASTE_EVAL_COMMENT_WEIGHT', $evalDefaults->commentSignalWeight),
+        'comment_probability_threshold' => (float) env('TASTE_EVAL_COMMENT_THRESHOLD', $evalDefaults->commentSignalThreshold),
+        'min_variance' => (float) env('TASTE_EVAL_MIN_VARIANCE', $evalDefaults->minVariance),
 
-        'measured_clip' => (float) env('TASTE_EVAL_MEASURED_CLIP', 3.0),
-        'measured_scale' => (float) env('TASTE_EVAL_MEASURED_SCALE', 0.5),
+        'measured_clip' => (float) env('TASTE_EVAL_MEASURED_CLIP', $evalDefaults->measuredClip),
+        'measured_scale' => (float) env('TASTE_EVAL_MEASURED_SCALE', $evalDefaults->measuredScale),
 
-        'round_size' => (int) env('TASTE_EVAL_ROUND_SIZE', 10),
-        'cold_start_size' => (int) env('TASTE_EVAL_COLD_START_SIZE', 24),
-        'cold_start_min_per_style' => (int) env('TASTE_EVAL_COLD_START_MIN_PER_STYLE', 2),
-        'cold_start_top_quality_share' => (float) env('TASTE_EVAL_COLD_START_TOP_QUALITY_SHARE', 0.30),
-        'cold_start_stratify_attribute' => env('TASTE_EVAL_COLD_START_STRATIFY_ATTRIBUTE') ?: null,
+        'round_size' => (int) env('TASTE_EVAL_ROUND_SIZE', $evalDefaults->roundSize),
+        'cold_start_size' => (int) env('TASTE_EVAL_COLD_START_SIZE', $evalDefaults->coldStartSize),
+        'cold_start_min_per_style' => (int) env('TASTE_EVAL_COLD_START_MIN_PER_STYLE', $evalDefaults->coldStartMinPerOption),
+        'cold_start_top_quality_share' => (float) env('TASTE_EVAL_COLD_START_TOP_QUALITY_SHARE', $evalDefaults->coldStartQualityPercentile),
+        'cold_start_stratify_attribute' => $nullableStringEnv('TASTE_EVAL_COLD_START_STRATIFY_ATTRIBUTE', $evalDefaults->coldStartStratifyAttribute),
 
-        'acquisition_strategy' => env('TASTE_EVAL_ACQUISITION_STRATEGY', 'predictive_variance'),
+        'acquisition_strategy' => env('TASTE_EVAL_ACQUISITION_STRATEGY', 'core_information_gain'),
         'policy' => [
-            'learn' => (float) env('TASTE_EVAL_POLICY_LEARN', 0.60),
-            'confirm' => (float) env('TASTE_EVAL_POLICY_CONFIRM', 0.25),
-            'explore' => (float) env('TASTE_EVAL_POLICY_EXPLORE', 0.15),
+            'learn' => (float) env('TASTE_EVAL_POLICY_LEARN', $evalDefaults->learnShare),
+            'confirm' => (float) env('TASTE_EVAL_POLICY_CONFIRM', $evalDefaults->confirmShare),
+            'explore' => (float) env('TASTE_EVAL_POLICY_EXPLORE', $evalDefaults->exploreShare),
         ],
-        'candidate_pool_nearest' => (int) env('TASTE_EVAL_CANDIDATE_POOL_NEAREST', 400),
-        'candidate_pool_random' => (int) env('TASTE_EVAL_CANDIDATE_POOL_RANDOM', 400),
-        'explore_clusters' => (int) env('TASTE_EVAL_EXPLORE_CLUSTERS', 24),
-        'explore_cluster_max_iterations' => (int) env('TASTE_EVAL_EXPLORE_CLUSTER_MAX_ITERATIONS', 20),
-        'round_max_cosine' => (float) env('TASTE_EVAL_ROUND_MAX_COSINE', 0.90),
-        'confirm_every' => (int) env('TASTE_EVAL_CONFIRM_EVERY', 4),
+        'candidate_pool_nearest' => (int) env('TASTE_EVAL_CANDIDATE_POOL_NEAREST', $evalDefaults->candidatePoolNearest),
+        'candidate_pool_random' => (int) env('TASTE_EVAL_CANDIDATE_POOL_RANDOM', $evalDefaults->candidatePoolRandom),
+        'explore_clusters' => (int) env('TASTE_EVAL_EXPLORE_CLUSTERS', $evalDefaults->exploreClusterCount),
+        'explore_cluster_max_iterations' => (int) env('TASTE_EVAL_EXPLORE_CLUSTER_MAX_ITERATIONS', $evalDefaults->exploreClusterMaxIterations),
+        'round_max_cosine' => (float) env('TASTE_EVAL_ROUND_MAX_COSINE', $evalDefaults->diversityCosineMax),
+        'confirm_every' => (int) env('TASTE_EVAL_CONFIRM_EVERY', $evalDefaults->confirmMaxGap),
 
-        'settled_confidence' => (float) env('TASTE_EVAL_SETTLED_CONFIDENCE', 0.85),
-        'rolling_accuracy_window' => (int) env('TASTE_EVAL_ROLLING_ACCURACY_WINDOW', 15),
-        'min_swipes' => (int) env('TASTE_EVAL_MIN_SWIPES', 30),
-        'max_swipes' => (int) env('TASTE_EVAL_MAX_SWIPES', 80),
-        'settled_share' => (float) env('TASTE_EVAL_SETTLED_SHARE', 0.80),
-        'min_accuracy' => (float) env('TASTE_EVAL_MIN_ACCURACY', 0.75),
-        'neutral_mean_threshold' => (float) env('TASTE_EVAL_NEUTRAL_MEAN_THRESHOLD', 0.35),
-        'neutral_std_threshold' => (float) env('TASTE_EVAL_NEUTRAL_STD_THRESHOLD', 0.72),
-        'mixed_taste_min_swipes' => (int) env('TASTE_EVAL_MIXED_TASTE_MIN_SWIPES', 50),
-        'mixed_taste_max_accuracy' => (float) env('TASTE_EVAL_MIXED_TASTE_MAX_ACCURACY', 0.60),
-        'meter_settled_weight' => (float) env('TASTE_EVAL_METER_SETTLED_WEIGHT', 0.65),
-        'meter_accuracy_weight' => (float) env('TASTE_EVAL_METER_ACCURACY_WEIGHT', 0.35),
-        'meter_max_drop' => (float) env('TASTE_EVAL_METER_MAX_DROP', 0.02),
-        'skip_cluster_penalty_threshold' => (int) env('TASTE_EVAL_SKIP_CLUSTER_PENALTY_THRESHOLD', 3),
-        'skip_round_meter_penalty' => (float) env('TASTE_EVAL_SKIP_ROUND_METER_PENALTY', 0.05),
+        'settled_confidence' => (float) env('TASTE_EVAL_SETTLED_CONFIDENCE', $evalDefaults->settledConfidenceThreshold),
+        'rolling_accuracy_window' => (int) env('TASTE_EVAL_ROLLING_ACCURACY_WINDOW', $evalDefaults->rollingAccuracyWindow),
+        'min_swipes' => (int) env('TASTE_EVAL_MIN_SWIPES', $evalDefaults->minSwipes),
+        'max_swipes' => (int) env('TASTE_EVAL_MAX_SWIPES', $evalDefaults->maxSwipes),
+        'settled_share' => (float) env('TASTE_EVAL_SETTLED_SHARE', $evalDefaults->coreSettledShareThreshold),
+        'min_accuracy' => (float) env('TASTE_EVAL_MIN_ACCURACY', $evalDefaults->rollingAccuracyThreshold),
+        'neutral_mean_threshold' => (float) env('TASTE_EVAL_NEUTRAL_MEAN_THRESHOLD', $evalDefaults->neutralMeanThreshold),
+        'neutral_std_threshold' => (float) env('TASTE_EVAL_NEUTRAL_STD_THRESHOLD', $evalDefaults->neutralStdThreshold),
+        'mixed_taste_min_swipes' => (int) env('TASTE_EVAL_MIXED_TASTE_MIN_SWIPES', $evalDefaults->mixedTasteMinSwipes),
+        'mixed_taste_max_accuracy' => (float) env('TASTE_EVAL_MIXED_TASTE_MAX_ACCURACY', $evalDefaults->mixedTasteMaxAccuracy),
+        'meter_settled_weight' => (float) env('TASTE_EVAL_METER_SETTLED_WEIGHT', $evalDefaults->meterSettledWeight),
+        'meter_accuracy_weight' => (float) env('TASTE_EVAL_METER_ACCURACY_WEIGHT', $evalDefaults->meterAccuracyWeight),
+        'meter_max_drop' => (float) env('TASTE_EVAL_METER_MAX_DROP', $evalDefaults->meterMaxDrop),
+        'skip_cluster_penalty_threshold' => (int) env('TASTE_EVAL_SKIP_CLUSTER_PENALTY_THRESHOLD', $evalDefaults->skipClusterPenaltyThreshold),
+        'skip_round_meter_penalty' => (float) env('TASTE_EVAL_SKIP_ROUND_METER_PENALTY', $evalDefaults->skipRoundMeterPenalty),
 
-        'override_default_strength' => (float) env('TASTE_EVAL_OVERRIDE_DEFAULT_STRENGTH', 1.0),
-        'override_variance' => (float) env('TASTE_EVAL_OVERRIDE_VARIANCE', 0.05),
-        'export_neutral_mean_threshold' => (float) env('TASTE_EVAL_EXPORT_NEUTRAL_MEAN_THRESHOLD', 0.15),
-        'export_confidence_threshold' => (float) env('TASTE_EVAL_EXPORT_CONFIDENCE_THRESHOLD', 0.85),
-        'strength_saturation' => (float) env('TASTE_EVAL_STRENGTH_SATURATION', 2.0),
+        'override_default_strength' => (float) env('TASTE_EVAL_OVERRIDE_DEFAULT_STRENGTH', $evalDefaults->overrideDefaultStrength),
+        'override_variance' => (float) env('TASTE_EVAL_OVERRIDE_VARIANCE', $evalDefaults->overrideVariance),
+        'export_neutral_mean_threshold' => (float) env('TASTE_EVAL_EXPORT_NEUTRAL_MEAN_THRESHOLD', $evalDefaults->exportNeutralMeanThreshold),
+        'export_confidence_threshold' => (float) env('TASTE_EVAL_EXPORT_CONFIDENCE_THRESHOLD', $evalDefaults->exportConfidenceThreshold),
+        'strength_saturation' => (float) env('TASTE_EVAL_STRENGTH_SATURATION', $evalDefaults->strengthSaturation),
 
         'chips' => [
             'layout' => ['targets' => ['Layout'], 'direction' => 'verdict'],

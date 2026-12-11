@@ -111,12 +111,12 @@ final class EngineSettingsFactory
 
         $strategy = $sessionSettings['acquisition_strategy']
             ?? $configDefaults['acquisition_strategy']
-            ?? 'predictive_variance';
+            ?? 'core_information_gain';
 
-        return match (is_string($strategy) ? strtolower(trim($strategy)) : 'predictive_variance') {
-            'core_information_gain', 'core' => new CoreInformationGainAcquisition($space),
+        return match (is_string($strategy) ? strtolower(trim($strategy)) : 'core_information_gain') {
+            'predictive_variance', 'predictive' => new PredictiveVarianceAcquisition,
             'margin_uncertainty', 'margin' => new MarginUncertaintyAcquisition,
-            default => new PredictiveVarianceAcquisition,
+            default => new CoreInformationGainAcquisition($space),
         };
     }
 

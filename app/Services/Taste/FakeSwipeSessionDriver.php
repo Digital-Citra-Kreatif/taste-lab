@@ -437,7 +437,7 @@ final class FakeSwipeSessionDriver implements SwipeSessionDriver
     private function pickRoundIds(EvaluationSession $session, int $round, array $swipedIds): array
     {
         $targetSize = $round === 0
-            ? (int) ($session->settings['cold_start_size'] ?? config('taste.evaluation.cold_start_size', 24))
+            ? (int) ($session->settings['cold_start_size'] ?? config('taste.evaluation.cold_start_size', 12))
             : (int) ($session->settings['round_size'] ?? config('taste.evaluation.round_size', 10));
 
         $candidateIds = Design::query()
