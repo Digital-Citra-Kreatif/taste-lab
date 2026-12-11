@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Taste\Project;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
@@ -22,8 +23,6 @@ function makeRoleUser(string $role): User
 dataset('placeholder_pages', [
     'projects index' => ['/admin/taste/projects', 'Taste/Projects/Index'],
     'projects create' => ['/admin/taste/projects/create', 'Taste/Projects/Create'],
-    'project overview' => ['/admin/taste/projects/demo', 'Taste/Projects/Show'],
-    'project evaluation' => ['/admin/taste/projects/demo/evaluation', 'Taste/Projects/Evaluation'],
     'project swipe' => ['/admin/taste/projects/demo/swipe', 'Taste/Projects/Swipe'],
     'project profile' => ['/admin/taste/projects/demo/profile', 'Taste/Projects/Profile'],
     'project create runs' => ['/admin/taste/projects/demo/create', 'Taste/Projects/CreateRuns'],
@@ -49,12 +48,13 @@ it('returns 200 and renders the placeholder component for an admin', function (s
 
 it('enforces designer permissions across placeholder pages', function () {
     $designer = makeRoleUser('designer');
+    $project = Project::factory()->create(['owner_id' => $designer->id]);
 
     $allowed = [
         '/admin/taste/projects',
         '/admin/taste/projects/create',
-        '/admin/taste/projects/demo',
-        '/admin/taste/projects/demo/evaluation',
+        "/admin/taste/projects/{$project->id}",
+        "/admin/taste/projects/{$project->id}/evaluation",
         '/admin/taste/projects/demo/swipe',
         '/admin/taste/projects/demo/profile',
         '/admin/taste/projects/demo/create',
@@ -83,10 +83,11 @@ it('enforces designer permissions across placeholder pages', function () {
 
 it('enforces viewer permissions across placeholder pages', function () {
     $viewer = makeRoleUser('viewer');
+    $project = Project::factory()->create();
 
     $allowed = [
         '/admin/taste/projects',
-        '/admin/taste/projects/demo',
+        "/admin/taste/projects/{$project->id}",
         '/admin/taste/projects/demo/profile',
         '/admin/taste/projects/demo/create',
     ];
@@ -97,7 +98,7 @@ it('enforces viewer permissions across placeholder pages', function () {
 
     $forbidden = [
         '/admin/taste/projects/create',
-        '/admin/taste/projects/demo/evaluation',
+        "/admin/taste/projects/{$project->id}/evaluation",
         '/admin/taste/projects/demo/swipe',
         '/admin/taste/library',
         '/admin/taste/library/designs/demo',
