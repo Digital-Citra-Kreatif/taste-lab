@@ -1,0 +1,11 @@
+{
+    "preset": "laravel",
+    "paths": [
+        "app",
+        "config",
+        "database",
+        "routes",
+        "src",
+        "tests"
+    ]
+}
