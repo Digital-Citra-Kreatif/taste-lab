@@ -4,6 +4,7 @@ import { definePlugin, type PageLoader } from '@imajiner/admin-sdk';
 const lazyPages: Record<string, PageLoader> = {
     'Taste/Projects/Index': () => import('@/pages/Projects/Index.tsx'),
     'Taste/Projects/Create': () => import('@/pages/Projects/Create.tsx'),
+    'Taste/Projects/Edit': () => import('@/pages/Projects/Edit.tsx'),
     'Taste/Projects/Show': () => import('@/pages/Projects/Show.tsx'),
     'Taste/Projects/Evaluation': () => import('@/pages/Projects/Evaluation.tsx'),
     'Taste/Projects/Swipe': () => import('@/pages/Projects/Swipe.tsx'),

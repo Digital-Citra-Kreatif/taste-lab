@@ -268,7 +268,7 @@ it('enforces active swipe uniqueness per session and design while allowing undon
 it('supports query scopes on designs, taxonomy attributes, and key-value settings', function () {
     Design::factory()->create(['status' => DesignStatus::Published, 'industry' => 'saas_devtools']);
     Design::factory()->inReview()->create(['industry' => 'agency_studio']);
-    Design::factory()->rejected()->create();
+    Design::factory()->rejected()->create(['industry' => 'fintech_finance']);
 
     TaxonomyAttribute::factory()->choice()->create([
         'key' => 'custom_v2_attr',
