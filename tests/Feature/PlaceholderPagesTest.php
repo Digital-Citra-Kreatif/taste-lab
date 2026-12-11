@@ -23,7 +23,6 @@ function makeRoleUser(string $role): User
 dataset('placeholder_pages', [
     'projects index' => ['/admin/taste/projects', 'Taste/Projects/Index'],
     'projects create' => ['/admin/taste/projects/create', 'Taste/Projects/Create'],
-    'project create runs' => ['/admin/taste/projects/demo/create', 'Taste/Projects/CreateRuns'],
     'ai usage' => ['/admin/taste/ai/usage', 'Taste/Ai/Usage'],
     'ai call log' => ['/admin/taste/ai/calls', 'Taste/Ai/Calls'],
     'taste settings' => ['/admin/settings/taste', 'Taste/Settings/Edit'],
@@ -49,7 +48,7 @@ it('enforces designer permissions across placeholder pages', function () {
         "/admin/taste/projects/{$project->id}/evaluation",
         "/admin/taste/projects/{$project->id}/swipe",
         "/admin/taste/projects/{$project->id}/profile",
-        '/admin/taste/projects/demo/create',
+        "/admin/taste/projects/{$project->id}/create",
     ];
 
     foreach ($allowed as $url) {
@@ -75,7 +74,7 @@ it('enforces viewer permissions across placeholder pages', function () {
         '/admin/taste/projects',
         "/admin/taste/projects/{$project->id}",
         "/admin/taste/projects/{$project->id}/profile",
-        '/admin/taste/projects/demo/create',
+        "/admin/taste/projects/{$project->id}/create",
     ];
 
     foreach ($allowed as $url) {

@@ -16,13 +16,13 @@ use TasteLab\Admin\Http\Controllers\Library\LibraryCoverageController;
 use TasteLab\Admin\Http\Controllers\Library\LibraryDesignsController;
 use TasteLab\Admin\Http\Controllers\Library\LibraryReviewQueueController;
 use TasteLab\Admin\Http\Controllers\Library\LibrarySourcesController;
+use TasteLab\Admin\Http\Controllers\ProjectCreateController;
 use TasteLab\Admin\Http\Controllers\ProjectProfilesController;
 use TasteLab\Admin\Http\Controllers\ProjectsController;
 use TasteLab\Admin\Http\Controllers\ProjectSessionsController;
 use TasteLab\Admin\Http\Controllers\SwipeController;
 use TasteLab\Admin\Http\Controllers\TasteAiCallsController;
 use TasteLab\Admin\Http\Controllers\TasteAiUsageController;
-use TasteLab\Admin\Http\Controllers\TastePlaceholderController;
 use TasteLab\Admin\Http\Controllers\TasteSettingsController;
 use TasteLab\Admin\Http\Controllers\TaxonomyController;
 use TasteLab\Settings\TasteSettings;
@@ -207,7 +207,24 @@ final class TastePlugin extends BasePlugin
                     Route::get('projects/{project}', [ProjectsController::class, 'show'])->name('projects.show');
                     Route::get('projects/{project}/profile', [ProjectProfilesController::class, 'index'])->name('projects.profile');
                     Route::get('projects/{project}/profiles/{profile}', [ProjectProfilesController::class, 'show'])->name('projects.profiles.show');
-                    Route::get('projects/{project}/create', [TastePlaceholderController::class, 'projectsCreateRuns'])->name('projects.create-runs');
+                    Route::get('projects/{project}/create', [ProjectCreateController::class, 'index'])->name('projects.create-runs');
+                    Route::get('projects/{project}/create/status', [ProjectCreateController::class, 'status'])->name('projects.create-runs.status');
+                    Route::get('projects/{project}/generations/{generation}/screenshots/{variant}', [ProjectCreateController::class, 'screenshot'])
+                        ->whereIn('variant', ['fold', 'full', 'mobile'])
+                        ->name('projects.generations.screenshots.show');
+                    Route::get('projects/{project}/generations/{generation}/image', [ProjectCreateController::class, 'image'])->name('projects.generations.image');
+                    Route::get('projects/{project}/generations/{generation}/html', [ProjectCreateController::class, 'html'])->name('projects.generations.html');
+                    Route::get('projects/{project}/generations/{generation}/tokens.json', [ProjectCreateController::class, 'tokensJson'])->name('projects.generations.tokens.json');
+                    Route::get('projects/{project}/generations/{generation}/tokens.css', [ProjectCreateController::class, 'tokensCss'])->name('projects.generations.tokens.css');
+                    Route::get('projects/{project}/generations/{generation}/brief.md', [ProjectCreateController::class, 'briefMarkdown'])->name('projects.generations.brief.md');
+                    Route::get('projects/{project}/generations/{generation}/export.zip', [ProjectCreateController::class, 'exportZip'])->name('projects.generations.export.zip');
+                });
+
+                Route::middleware('can:'.Permissions::CREATE_RUN)->group(function (): void {
+                    Route::post('projects/{project}/create-runs', [ProjectCreateController::class, 'store'])
+                        ->name('projects.create-runs.store');
+                    Route::post('projects/{project}/generations/{generation}/vote', [ProjectCreateController::class, 'vote'])
+                        ->name('projects.generations.vote');
                 });
 
                 Route::middleware('can:'.Permissions::LIBRARY_VIEW)->group(function (): void {

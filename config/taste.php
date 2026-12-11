@@ -298,12 +298,24 @@ return [
 
     'create' => [
         'reference_count' => (int) env('TASTE_CREATE_REFERENCE_COUNT', 6),
+        'reference_min_count' => (int) env('TASTE_CREATE_REFERENCE_MIN', 4),
+        'reference_max_count' => (int) env('TASTE_CREATE_REFERENCE_MAX', 8),
         'reference_max_trait_share' => (float) env('TASTE_CREATE_MAX_TRAIT_SHARE', 0.25),
         'directions_count' => (int) env('TASTE_CREATE_DIRECTIONS_COUNT', 2),
+        'liked_mean_threshold' => (float) env('TASTE_CREATE_LIKED_MEAN_THRESHOLD', 0.45),
+        'trait_coverage_threshold' => (float) env('TASTE_CREATE_TRAIT_COVERAGE_THRESHOLD', 0.10),
+        'generate_images' => (bool) env('TASTE_CREATE_GENERATE_IMAGES', false),
+        'render' => [
+            'fold' => ['width' => 1440, 'height' => 900],
+            'full' => ['width' => 1440],
+            'mobile' => ['width' => 390, 'height' => 844],
+        ],
         'clone_check' => [
             'max_cosine' => (float) env('TASTE_CLONE_MAX_COSINE', 0.92),
             'max_is_near_copy' => (float) env('TASTE_CLONE_MAX_NEAR_COPY', 0.50),
             'max_layout_similarity' => (int) env('TASTE_CLONE_MAX_LAYOUT_SIMILARITY', 4),
+            'library_nearest' => (int) env('TASTE_CLONE_LIBRARY_NEAREST', 5),
+            'decisions_nearest' => (int) env('TASTE_CLONE_DECISIONS_NEAREST', 3),
         ],
     ],
 

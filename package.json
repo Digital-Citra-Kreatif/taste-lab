@@ -12,6 +12,7 @@
         "@imajiner/admin-sdk": "^0.8.15",
         "@inertiajs/react": "^3.0.0",
         "lucide-react": "^1.52.0",
+        "puppeteer": "^26.1.0",
         "react": "^19.0.0"
     },
     "devDependencies": {

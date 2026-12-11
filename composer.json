@@ -26,6 +26,7 @@
         "laravel/ai": "^1.6",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
+        "spatie/browsershot": "^5.5",
         "sunrice/admin": "^0.8.15",
         "taste-lab/laravel-decisions": "@dev",
         "taste-lab/preference-engine": "@dev"

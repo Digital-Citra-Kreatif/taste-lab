@@ -1,0 +1,268 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Taste\Create;
+
+use App\Enums\Taste\EmbeddingKind;
+use App\Models\Taste\Design;
+use App\Models\Taste\Generation;
+use App\Support\Taste\EmbeddingVector;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
+use TasteLab\Ai\Decisions\DecisionsRunner;
+use TasteLab\Ai\Embeddings\EmbeddingsClient;
+use TasteLab\Ai\Models\AiCall;
+use TasteLab\Ai\Support\ImageFormatConverter;
+use TasteLab\Curation\Services\CaptureService;
+use TasteLab\Decisions\Facades\Decisions;
+use TasteLab\Library\Services\EmbeddingMatrixService;
+
+/**
+ * Clone check (SPEC §10.3): embedding cosine vs every reference fold and
+ * the library's nearest 5 (fail >= 0.92), plus a Decisions Noul/Score
+ * check against the 3 nearest references (fail is_near_copy >= 0.5 or
+ * layout_similarity >= 4). All numbers stored on the generation.
+ */
+final readonly class CloneCheckService
+{
+    public function __construct(
+        private EmbeddingsClient $embeddings,
+        private EmbeddingMatrixService $matrix,
+        private DecisionsRunner $decisions,
+    ) {}
+
+    /**
+     * @param  list<string>  $referenceIds
+     * @return array<string, mixed>
+     */
+    public function check(Generation $generation, string $foldPath, array $referenceIds, ?Model $related = null): array
+    {
+        $maxCosine = (float) config('taste.create.clone_check.max_cosine', 0.92);
+        $libraryNearest = (int) config('taste.create.clone_check.library_nearest', 5);
+        $decisionsNearest = (int) config('taste.create.clone_check.decisions_nearest', 3);
+
+        $embeddingModel = (string) config('taste.embeddings.model', 'google/gemini-embedding-2');
+        $result = $this->embeddings->embedImage(
+            $foldPath,
+            task: 'clone_check_embed',
+            related: $related ?? $generation,
+            projectId: $generation->project_id,
+            scope: AiCall::SCOPE_CREATE,
+        );
+        $vector = EmbeddingVector::fromArray($result->vector)->normalized();
+
+        $referenceScores = [];
+
+        foreach ($referenceIds as $referenceId) {
+            $design = Design::query()->find($referenceId);
+
+            if ($design === null) {
+                continue;
+            }
+
+            $score = $this->cosineToDesign($vector, $design, $embeddingModel);
+
+            if ($score !== null) {
+                $referenceScores[] = [
+                    'design_id' => $referenceId,
+                    'site_name' => $design->site_name,
+                    'cosine' => round($score, 4),
+                ];
+            }
+        }
+
+        usort($referenceScores, static fn (array $a, array $b): int => $b['cosine'] <=> $a['cosine']);
+
+        $libraryScores = $this->nearestInLibrary($vector, $embeddingModel, $libraryNearest);
+
+        $failed = false;
+        $failingReferenceId = null;
+        $warnings = [];
+
+        foreach (array_merge($referenceScores, $libraryScores) as $entry) {
+            if ($entry['cosine'] >= $maxCosine) {
+                $failed = true;
+                $failingReferenceId ??= $entry['design_id'];
+                $warnings[] = sprintf(
+                    'Embedding cosine %.4f with %s [%s] meets/exceeds the %.2f clone threshold.',
+                    $entry['cosine'],
+                    $entry['site_name'] ?? 'a library design',
+                    $entry['design_id'],
+                    $maxCosine,
+                );
+            }
+        }
+
+        $nearestForDecisions = array_slice($referenceScores, 0, $decisionsNearest);
+        $decisionResults = [];
+
+        foreach ($nearestForDecisions as $entry) {
+            $decision = $this->decisionsCheck($foldPath, $entry['design_id'], $generation);
+
+            if ($decision === null) {
+                continue;
+            }
+
+            $decisionResults[] = [
+                'design_id' => $entry['design_id'],
+                'cosine' => $entry['cosine'],
+                ...$decision,
+            ];
+
+            $maxNearCopy = (float) config('taste.create.clone_check.max_is_near_copy', 0.50);
+            $maxLayout = (int) config('taste.create.clone_check.max_layout_similarity', 4);
+
+            if ($decision['is_near_copy'] >= $maxNearCopy || $decision['layout_similarity'] >= $maxLayout) {
+                $failed = true;
+                $failingReferenceId ??= $entry['design_id'];
+                $warnings[] = sprintf(
+                    'Decisions check vs [%s]: is_near_copy %.2f, layout_similarity %d (thresholds %.2f / %d).',
+                    $entry['design_id'],
+                    $decision['is_near_copy'],
+                    $decision['layout_similarity'],
+                    $maxNearCopy,
+                    $maxLayout,
+                );
+            }
+        }
+
+        return [
+            'passed' => ! $failed,
+            'failing_reference_id' => $failingReferenceId,
+            'max_cosine' => $referenceScores === [] ? null : $referenceScores[0]['cosine'],
+            'nearest_references' => $decisionResults !== [] ? $decisionResults : $referenceScores,
+            'reference_cosines' => $referenceScores,
+            'nearest_library' => $libraryScores,
+            'embedding_model' => $result->model,
+            'warnings' => $warnings,
+            'regenerated' => false,
+            'checked_at' => now()->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @return array{is_near_copy: float, layout_similarity: int}|null
+     */
+    public function decisionsCheck(string $generationFoldPath, string $referenceDesignId, Generation $generation): ?array
+    {
+        $design = Design::query()->with('currentCapture')->find($referenceDesignId);
+
+        if ($design === null || $design->currentCapture === null) {
+            return null;
+        }
+
+        $referenceFold = CaptureService::resolveFoldPngPath($design->currentCapture);
+
+        if ($referenceFold === null || ! is_file($referenceFold)) {
+            // Fall back to the stored (possibly WebP) fold converted on the fly.
+            $stored = $design->currentCapture->fold_path;
+
+            if ($stored === null || $stored === '' || ! Storage::disk((string) config('taste.storage.disk', 'taste'))->exists($stored)) {
+                return null;
+            }
+
+            $referenceFold = Storage::disk((string) config('taste.storage.disk', 'taste'))->path($stored);
+            $referenceFold = ImageFormatConverter::ensureSupportedInput($referenceFold);
+        }
+
+        $generationFold = is_file($generationFoldPath)
+            ? ImageFormatConverter::ensureSupportedInput($generationFoldPath)
+            : $generationFoldPath;
+
+        try {
+            $builder = Decisions::state('Page A is a newly generated design direction. Page B is a real reference website. Judge whether Page A copies Page B.')
+                ->imageFromPath($generationFold, 'Page A: generated direction')
+                ->imageFromPath($referenceFold, 'Page B: reference website')
+                ->noul(
+                    'is_near_copy',
+                    'Page A copies page B\'s layout and visual style so closely that it would read as the same site.',
+                    'Same composition, same visual hierarchy and styling; a viewer would confuse the two pages or read A as B copied.',
+                    'Clearly a different layout, composition or visual treatment inspired by various sources.',
+                )
+                ->score('layout_similarity', 'How similar is Page A\'s layout to Page B\'s layout?', [
+                    1 => 'Completely different layout.',
+                    2 => 'Some shared traits but a distinctly different composition.',
+                    3 => 'Moderate resemblance in structure.',
+                    4 => 'Strong resemblance: same major sections in the same arrangement.',
+                    5 => 'Near-identical layout to Page B.',
+                ]);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $result = $this->decisions->send(
+            $builder,
+            task: 'clone_check',
+            related: $generation,
+            projectId: $generation->project_id,
+            scope: AiCall::SCOPE_CREATE,
+        );
+
+        $noul = $result->response->noul('is_near_copy');
+        $score = $result->response->score('layout_similarity');
+
+        return [
+            'is_near_copy' => round($noul->probability, 4),
+            'layout_similarity' => $score->nearestLevel(),
+        ];
+    }
+
+    private function cosineToDesign(EmbeddingVector $vector, Design $design, string $embeddingModel): ?float
+    {
+        $embedding = $design->embeddings()
+            ->where('kind', EmbeddingKind::Image->value)
+            ->where('model', $embeddingModel)
+            ->first();
+
+        if ($embedding === null) {
+            return null;
+        }
+
+        $other = $embedding->toVector();
+
+        if ($other->dims() !== $vector->dims() || $other->norm() === 0.0) {
+            return null;
+        }
+
+        return $vector->cosine($other->normalized());
+    }
+
+    /**
+     * @return list<array{design_id: string, site_name: string|null, cosine: float}>
+     */
+    private function nearestInLibrary(EmbeddingVector $vector, string $embeddingModel, int $limit): array
+    {
+        $matrix = $this->matrix->matrixForModel($embeddingModel);
+        $scores = [];
+
+        foreach ($matrix as $designId => $candidate) {
+            if ($candidate->dims() !== $vector->dims()) {
+                continue;
+            }
+
+            $scores[$designId] = $vector->cosine($candidate);
+        }
+
+        if ($scores === []) {
+            return [];
+        }
+
+        arsort($scores, SORT_NUMERIC);
+        $top = array_slice($scores, 0, $limit, true);
+
+        $names = Design::query()->whereIn('id', array_keys($top))->pluck('site_name', 'id');
+
+        $results = [];
+
+        foreach ($top as $designId => $similarity) {
+            $results[] = [
+                'design_id' => $designId,
+                'site_name' => $names->get($designId),
+                'cosine' => round($similarity, 4),
+            ];
+        }
+
+        return $results;
+    }
+}
