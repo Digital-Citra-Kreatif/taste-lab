@@ -36,6 +36,25 @@ return [
             'key' => env('META_API_KEY'),
             'url' => env('META_API_URL', 'https://api.meta.ai/v1'),
         ],
+        'firecrawl' => [
+            'key' => env('FIRECRAWL_API_KEY'),
+            'url' => env('FIRECRAWL_API_URL', 'https://api.firecrawl.dev/v2'),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Firecrawl Scraper (SPEC §6.2 & §6.4)
+    |--------------------------------------------------------------------------
+    */
+
+    'firecrawl' => [
+        'key' => env('FIRECRAWL_API_KEY'),
+        'url' => env('FIRECRAWL_API_URL', 'https://api.firecrawl.dev/v2'),
+        'timeout_seconds' => (int) env('FIRECRAWL_TIMEOUT_SECONDS', 120),
+        'retries' => (int) env('FIRECRAWL_RETRIES', 2),
+        'retry_delay_ms' => (int) env('FIRECRAWL_RETRY_DELAY_MS', 1500),
+        'credit_usd_estimate' => (float) env('FIRECRAWL_CREDIT_USD', 0.0),
     ],
 
     /*
@@ -166,10 +185,22 @@ return [
         'min_designs_per_visual_style' => (int) env('TASTE_CURATION_MIN_PER_STYLE', 60),
         'capture_wait_ms' => (int) env('TASTE_CURATION_CAPTURE_WAIT_MS', 2500),
         'recapture_months' => (int) env('TASTE_CURATION_RECAPTURE_MONTHS', 12),
+        'full_max_height' => (int) env('TASTE_CURATION_FULL_MAX_HEIGHT', 12000),
+        'mobile_max_height' => (int) env('TASTE_CURATION_MOBILE_MAX_HEIGHT', 8000),
+        'thumb_width' => (int) env('TASTE_CURATION_THUMB_WIDTH', 480),
+        'webp_quality' => (int) env('TASTE_CURATION_WEBP_QUALITY', 82),
+        'decisions_chunk_size' => (int) env('TASTE_CURATION_DECISIONS_CHUNK_SIZE', 15),
+        'per_style_noul' => (bool) env('TASTE_CURATION_PER_STYLE_NOUL', true),
+        'per_style_noul_override_threshold' => (float) env('TASTE_CURATION_PER_STYLE_NOUL_THRESHOLD', 0.65),
         'quality_thresholds' => [
             'is_finished_site' => (float) env('TASTE_QUALITY_FINISHED_SITE', 0.85),
             'obstructed_max' => (float) env('TASTE_QUALITY_OBSTRUCTED_MAX', 0.30),
             'is_high_quality' => (float) env('TASTE_QUALITY_HIGH_QUALITY', 0.60),
+        ],
+        'reject_thresholds' => [
+            'is_finished_site' => (float) env('TASTE_REJECT_FINISHED_SITE', 0.50),
+            'obstructed_max' => (float) env('TASTE_REJECT_OBSTRUCTED_MAX', 0.70),
+            'is_high_quality' => (float) env('TASTE_REJECT_HIGH_QUALITY', 0.30),
         ],
         'dedupe_max_cosine' => (float) env('TASTE_DEDUPE_MAX_COSINE', 0.97),
     ],
