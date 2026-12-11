@@ -168,6 +168,15 @@ return [
             'is_high_quality' => (float) env('TASTE_QUALITY_HIGH_QUALITY', 0.60),
         ],
         'dedupe_max_cosine' => (float) env('TASTE_DEDUPE_MAX_COSINE', 0.97),
+        'library_per_page' => (int) env('TASTE_LIBRARY_PER_PAGE', 24),
+        'similar_designs_limit' => (int) env('TASTE_SIMILAR_DESIGNS_LIMIT', 8),
+        'embedding_matrix_cache_ttl_seconds' => (int) env('TASTE_EMBEDDING_MATRIX_CACHE_TTL', 3600),
+        'pca_projection_cache_ttl_seconds' => (int) env('TASTE_PCA_PROJECTION_CACHE_TTL', 86400),
+        'coverage_targets' => [
+            'core_option' => (int) env('TASTE_COVERAGE_TARGET_CORE_OPTION', 60),
+            'industry' => (int) env('TASTE_COVERAGE_TARGET_INDUSTRY', 30),
+            'source' => (int) env('TASTE_COVERAGE_TARGET_SOURCE', 20),
+        ],
     ],
 
     /*
