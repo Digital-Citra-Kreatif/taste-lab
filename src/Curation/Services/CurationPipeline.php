@@ -34,6 +34,7 @@ final class CurationPipeline
         'tag',
         'embed',
         'quality',
+        'quality_gate',
         'ai',
         'all',
     ];
@@ -174,7 +175,7 @@ final class CurationPipeline
             'describe' => $this->runOrDispatch(new DescribeDesignJob($design->id, $force), $sync),
             'tag' => $this->runOrDispatch(new TagDesignJob($design->id), $sync),
             'embed' => $this->runOrDispatch(new EmbedDesignJob($design->id, 'all', $force), $sync),
-            'quality' => $this->runOrDispatch(new QualityGateAndDedupeJob($design->id), $sync),
+            'quality', 'quality_gate' => $this->runOrDispatch(new QualityGateAndDedupeJob($design->id), $sync),
             'ai' => $this->dispatchAiStages($design, $force, $sync),
             'all' => $this->dispatchPipeline($design, $force, $sync),
             default => throw new InvalidArgumentException("Unsupported pipeline step [{$step}]. Expected one of: ".implode(', ', self::VALID_STEPS)),
@@ -191,19 +192,31 @@ final class CurationPipeline
         bool $dispatchPipeline = true,
         bool $captureOnly = false,
         bool $sync = false,
+        ?string $label = null,
     ): CrawlRun {
+        $source = $this->upsertGapSource($attributeKey, $optionKey, $limit, $label);
+
+        return $this->discoverSource($source, $limit, $dispatchPipeline, $captureOnly, $sync);
+    }
+
+    public function upsertGapSource(
+        string $attributeKey,
+        string $optionKey,
+        ?int $limit = 20,
+        ?string $label = null,
+    ): Source {
         $attr = TaxonomyAttribute::query()
             ->forVersion(TaggingService::currentTaxonomyVersion())
             ->where('key', $attributeKey)
             ->first();
 
-        $optionLabel = $attr?->options[$optionKey] ?? str_replace(['_', '-'], ' ', $optionKey);
+        $optionLabel = $label ?? ($attr?->options[$optionKey] ?? str_replace(['_', '-'], ' ', $optionKey));
 
         $query = $attributeKey === 'industry'
             ? "award winning {$optionLabel} website"
             : "award winning {$optionLabel} web design website";
 
-        $source = Source::query()->updateOrCreate(
+        return Source::query()->updateOrCreate(
             ['name' => "Gap Fill: {$attributeKey}={$optionKey}", 'kind' => SourceKind::Search->value],
             [
                 'config' => [
@@ -215,8 +228,6 @@ final class CurationPipeline
                 'active' => true,
             ],
         );
-
-        return $this->discoverSource($source, $limit, $dispatchPipeline, $captureOnly, $sync);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TasteLab\Curation\Jobs;
 
+use App\Models\Taste\CrawlRun;
 use App\Models\Taste\Source;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -29,6 +30,7 @@ final class DiscoverSourceJob implements ShouldQueue
         public readonly ?int $limit = null,
         public readonly bool $dispatchPipeline = true,
         public readonly bool $captureOnly = false,
+        public readonly ?string $crawlRunId = null,
     ) {}
 
     /**
@@ -54,7 +56,8 @@ final class DiscoverSourceJob implements ShouldQueue
             return;
         }
 
-        $result = $discovery->discover($source, $this->limit);
+        $existingRun = $this->crawlRunId !== null ? CrawlRun::query()->find($this->crawlRunId) : null;
+        $result = $discovery->discover($source, $this->limit, $existingRun);
 
         if (! $this->dispatchPipeline) {
             return;

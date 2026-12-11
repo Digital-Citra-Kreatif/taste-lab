@@ -55,11 +55,28 @@ final class DiscoveryService
         'schema.org',
         'gravatar.com',
         'webflow.com',
+        'webflow.grsm.io',
+        'grsm.io',
         'framer.com',
+        'framer.university',
+        'framer.supply',
         'squarespace.com',
         'wix.com',
         'wordpress.org',
         'shopify.com',
+        'readymag.com',
+        'mobbin.com',
+        'recent.design',
+        'relume.io',
+        'typewolf.com',
+        'spline.design',
+        'rive.app',
+        'buymeacoffee.com',
+        'patreon.com',
+        'notion.so',
+        'notion.site',
+        'linktr.ee',
+        'bit.ly',
         'awwwards.com',
         'godly.website',
         'land-book.com',
@@ -96,14 +113,23 @@ final class DiscoveryService
      *
      * @return array{crawl_run: CrawlRun, designs: Collection<int, Design>}
      */
-    public function discover(Source $source, ?int $limit = null): array
+    public function discover(Source $source, ?int $limit = null, ?CrawlRun $existingRun = null): array
     {
-        $crawlRun = CrawlRun::query()->create([
-            'source_id' => $source->id,
-            'status' => CrawlRunStatus::Running,
-            'started_at' => now(),
-            'stats' => [],
-        ]);
+        if ($existingRun instanceof CrawlRun) {
+            $existingRun->forceFill([
+                'status' => CrawlRunStatus::Running,
+                'started_at' => $existingRun->started_at ?? now(),
+                'stats' => $existingRun->stats ?? [],
+            ])->save();
+            $crawlRun = $existingRun;
+        } else {
+            $crawlRun = CrawlRun::query()->create([
+                'source_id' => $source->id,
+                'status' => CrawlRunStatus::Running,
+                'started_at' => now(),
+                'stats' => [],
+            ]);
+        }
 
         try {
             $candidates = match ($source->kind) {
@@ -237,10 +263,9 @@ final class DiscoveryService
             $indexLinks = $this->extractLinksFromScrapePayload($scraped);
         }
 
-        // First collect any direct outbound site URLs found on the index page itself
-        $candidates = $this->filterOutboundLinks($indexLinks, $excludedHosts);
+        $candidates = [];
+        $detailMatched = [];
 
-        // If gallery uses detail pages (e.g. awwwards.com/sites/...), scrape those detail pages for outbound site links
         if ($detailPattern !== null && $detailPattern !== '' && in_array($mode, ['scrape_then_details', 'map_then_details'], true)) {
             $detailUrls = [];
             foreach ($indexLinks as $link) {
@@ -251,7 +276,7 @@ final class DiscoveryService
 
             $detailSlice = array_slice(array_keys($detailUrls), 0, $maxDetailPages);
             foreach ($detailSlice as $detailUrl) {
-                if ($limit !== null && count($candidates) >= $limit * 2) {
+                if ($limit !== null && count($detailMatched) >= $limit * 2) {
                     break;
                 }
 
@@ -262,12 +287,18 @@ final class DiscoveryService
 
                     $detailLinks = $this->extractLinksFromScrapePayload($detailPayload);
                     foreach ($this->filterOutboundLinks($detailLinks, $excludedHosts) as $found) {
-                        $candidates[] = $found;
+                        $detailMatched[] = $found;
                     }
                 } catch (Throwable) {
                     // Continue past individual broken gallery detail pages
                 }
             }
+
+            $candidates = $detailMatched;
+        }
+
+        if ($candidates === [] && ! in_array($mode, ['details_only'], true)) {
+            $candidates = $this->filterOutboundLinks($indexLinks, $excludedHosts);
         }
 
         return $this->dedupeCandidateList($candidates);

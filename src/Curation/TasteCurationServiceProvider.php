@@ -10,6 +10,7 @@ use TasteLab\Curation\Console\CurateCommand;
 use TasteLab\Curation\Console\ReembedCommand;
 use TasteLab\Curation\Console\RerunPipelineCommand;
 use TasteLab\Curation\Console\RetagCommand;
+use TasteLab\Curation\Contracts\CurationActions;
 use TasteLab\Curation\Data\FontLookup;
 use TasteLab\Curation\Firecrawl\FirecrawlClient;
 use TasteLab\Curation\Services\CaptureService;
@@ -39,6 +40,7 @@ final class TasteCurationServiceProvider extends ServiceProvider
         $this->app->singleton(EmbeddingService::class);
         $this->app->singleton(QualityGateService::class);
         $this->app->singleton(CurationPipeline::class);
+        $this->app->singleton(CurationActions::class, CurationActionsDispatcher::class);
     }
 
     public function boot(): void

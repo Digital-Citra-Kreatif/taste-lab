@@ -99,9 +99,7 @@ class SourcesSeeder extends Seeder
                 'kind' => SourceKind::Gallery->value,
                 'config' => [
                     'url' => 'https://minimal.gallery/',
-                    'discovery_mode' => 'scrape_then_details',
-                    'detail_url_pattern' => '#^https?://(www\.)?minimal\.gallery/(?!tag/|category/|about|submit)[^/?]+/?$#i',
-                    'max_detail_pages' => 25,
+                    'discovery_mode' => 'scrape_outbound',
                     'wait_ms' => 2500,
                     'outbound_exclude_hosts' => ['minimal.gallery'],
                 ],
@@ -112,9 +110,7 @@ class SourcesSeeder extends Seeder
                 'kind' => SourceKind::Gallery->value,
                 'config' => [
                     'url' => 'https://httpster.net/',
-                    'discovery_mode' => 'scrape_then_details',
-                    'detail_url_pattern' => '#^https?://(www\.)?httpster\.net/website/[^/]+/?$#i',
-                    'max_detail_pages' => 25,
+                    'discovery_mode' => 'scrape_outbound',
                     'wait_ms' => 2500,
                     'outbound_exclude_hosts' => ['httpster.net'],
                 ],
