@@ -48,9 +48,9 @@ return [
             'illustrative' => 'Illustrative',
         ],
         'scale' => null,
-        'jev_instructions' => 'Classify the dominant visual design language visible in the above-the-fold screenshot. Focus on composition, typography, surface treatment, colour discipline, and imagery rather than the subject matter or brand name.',
+        'jev_instructions' => 'Classify the dominant visual design language visible in the above-the-fold screenshot. Focus on composition, typography, surface treatment, colour discipline, and imagery rather than the subject matter or brand name. Prefer specific structural or aesthetic styles (swiss_grid, brutalist, editorial, luxury, corporate_clean, techno_futuristic, organic_natural, retro_vintage, playful, maximalist, illustrative) whenever their cues are present; choose minimal ONLY when pure reduction is the primary identity and no more specific style fits.',
         'jev_criteria' => [
-            'minimal' => 'Generous negative space, very few UI elements per viewport, restrained 1-2 colour palette plus neutrals, little or no ornament, typography and spacing carry the hierarchy.',
+            'minimal' => 'ONLY select Minimal when NO more specific style (swiss_grid, brutalist, editorial, luxury, corporate_clean, organic_natural, etc.) clearly fits: ultra-reductive composition with >65% open negative space, very few UI elements per viewport, restrained monochrome or 1-2 neutral colour palette, little or no ornament, and no visible mathematical gridlines (swiss_grid), publication rhythm (editorial), raw anti-polish (brutalist), prestige/fashion art direction (luxury), or SaaS marketing patterns (corporate_clean).',
             'editorial' => 'Magazine or publication sensibility: prominent serif or high-contrast display type, deliberate column rhythm, captions/bylines/drop-caps or numbered sections, asymmetric photo+text pairings.',
             'swiss_grid' => 'Visible mathematical grid, crisp 1px rules or modular cell boundaries, tight typographic alignment (often grotesque sans or mono), asymmetric balance, tabular metadata.',
             'brutalist' => 'Raw, intentionally unpolished or anti-decorative aesthetic: system/default or harsh oversized fonts, stark 0px borders, jarring high-contrast colours, exposed layout scaffolding or deliberate rule-breaking.',
