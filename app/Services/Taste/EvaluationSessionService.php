@@ -336,8 +336,12 @@ final class EvaluationSessionService
                 return $lockedSession;
             }
 
+            $flags = is_array($lockedSession->flags) ? $lockedSession->flags : [];
+            $flags['kept_going'] = true;
+
             $lockedSession->status = SessionStatus::Running;
             $lockedSession->concluded_at = null;
+            $lockedSession->flags = $flags;
             $lockedSession->save();
 
             $previousStatus = $lockedProject->status;

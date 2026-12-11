@@ -14,6 +14,8 @@ use App\Models\Taste\Project;
 use App\Models\Taste\TaxonomyAttribute;
 use App\Policies\Taste\ProjectPolicy;
 use App\Services\Taste\Contracts\SessionInitializer;
+use App\Services\Taste\Contracts\SwipeSessionDriver;
+use App\Services\Taste\EvaluateSwipeSessionDriver;
 use App\Services\Taste\Evaluation\LibraryStatsRepository;
 use App\Services\Taste\EvaluationSessionInitializer;
 use Illuminate\Support\Facades\Event;
@@ -34,6 +36,13 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(SessionInitializer::class, EvaluationSessionInitializer::class);
         $this->app->singletonIf(CurationActions::class, NullCurationActions::class);
         $this->app->singleton(EmbeddingMatrixService::class);
+
+        $this->app->bind(SwipeSessionDriver::class, function ($app): SwipeSessionDriver {
+            /** @var class-string<SwipeSessionDriver> $driver */
+            $driver = config('taste.selection.driver', EvaluateSwipeSessionDriver::class);
+
+            return $app->make($driver);
+        });
     }
 
     /**

@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use App\Services\Taste\EvaluateSwipeSessionDriver;
 
 return [
 
@@ -236,6 +237,7 @@ return [
     */
 
     'selection' => [
+        'driver' => env('TASTE_SWIPE_DRIVER', EvaluateSwipeSessionDriver::class),
         'hide_source_while_swiping' => (bool) env('TASTE_SWIPE_HIDE_SOURCE', true),
         'prefetch_count' => (int) env('TASTE_SWIPE_PREFETCH_COUNT', 3),
     ],

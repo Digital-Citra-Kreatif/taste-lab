@@ -19,6 +19,7 @@ use TasteLab\Admin\Http\Controllers\Library\LibrarySourcesController;
 use TasteLab\Admin\Http\Controllers\ProjectProfilesController;
 use TasteLab\Admin\Http\Controllers\ProjectsController;
 use TasteLab\Admin\Http\Controllers\ProjectSessionsController;
+use TasteLab\Admin\Http\Controllers\SwipeController;
 use TasteLab\Admin\Http\Controllers\TasteAiCallsController;
 use TasteLab\Admin\Http\Controllers\TasteAiUsageController;
 use TasteLab\Admin\Http\Controllers\TastePlaceholderController;
@@ -165,8 +166,19 @@ final class TastePlugin extends BasePlugin
                     Route::post('projects/{project}/sessions/{session}/reopen', [ProjectSessionsController::class, 'reopen'])
                         ->name('projects.sessions.reopen');
 
-                    Route::get('projects/{project}/swipe', [TastePlaceholderController::class, 'projectsSwipe'])
+                    Route::get('projects/{project}/swipe', [SwipeController::class, 'show'])
                         ->name('projects.swipe');
+
+                    Route::get('sessions/{session}/next', [SwipeController::class, 'next'])
+                        ->name('sessions.next');
+                    Route::post('sessions/{session}/swipes', [SwipeController::class, 'storeSwipe'])
+                        ->name('sessions.swipes.store');
+                    Route::delete('sessions/{session}/swipes/last', [SwipeController::class, 'destroyLastSwipe'])
+                        ->name('sessions.swipes.destroy-last');
+                    Route::post('sessions/{session}/finish', [SwipeController::class, 'finish'])
+                        ->name('sessions.finish');
+                    Route::get('sessions/{session}/summary', [SwipeController::class, 'summary'])
+                        ->name('sessions.summary');
 
                     Route::post('projects/{project}/profile/generate', [ProjectProfilesController::class, 'generate'])
                         ->name('projects.profile.generate');
