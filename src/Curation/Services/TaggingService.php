@@ -11,6 +11,7 @@ use App\Models\Taste\DesignAttribute;
 use App\Models\Taste\DesignCapture;
 use App\Models\Taste\TaxonomyAttribute;
 use Illuminate\Support\Collection;
+use TasteLab\Ai\Decisions\DecisionsResult;
 use TasteLab\Ai\Decisions\DecisionsRunner;
 use TasteLab\Ai\Models\AiCall;
 use TasteLab\Curation\Exceptions\CurationException;
@@ -280,7 +281,7 @@ final class TaggingService
         string $stateText,
         string $foldPath,
         array $questions,
-    ): \TasteLab\Ai\Decisions\DecisionsResult {
+    ): DecisionsResult {
         $builder = Decisions::state($stateText)
             ->imageFromPath($foldPath)
             ->questions($questions);

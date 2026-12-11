@@ -109,3 +109,22 @@ HTML;
 
     expect($fonts)->toContain('Inter', 'Instrument Serif', 'JetBrains Mono');
 });
+
+it('converts indexed palette PNG screenshots to WebP without failing', function (): void {
+    $img = imagecreate(360, 225);
+    $bg = imagecolorallocate($img, 240, 240, 240);
+    $fg = imagecolorallocate($img, 20, 20, 20);
+    imagefilledrectangle($img, 0, 0, 359, 224, $bg);
+    imagefilledrectangle($img, 20, 20, 120, 80, $fg);
+    ob_start();
+    imagepng($img);
+    $palettePng = (string) ob_get_clean();
+    imagedestroy($img);
+
+    $processor = new ImageProcessor;
+    $fold = $processor->processFold($palettePng);
+    $tall = $processor->processTall($palettePng, 360, 12000);
+
+    expect(str_starts_with($fold['webp'], 'RIFF'))->toBeTrue()
+        ->and(str_starts_with($tall['webp'], 'RIFF'))->toBeTrue();
+});

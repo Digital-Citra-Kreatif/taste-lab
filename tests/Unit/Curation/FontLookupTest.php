@@ -26,5 +26,9 @@ it('classifies serif, sans, mono, display, variable, and Next.js hashed font nam
         ->and($lookup->classify('Druk Wide'))->toBe('display')
         ->and($lookup->classify('Bangers'))->toBe('display')
         ->and($lookup->classify('sans-serif'))->toBe('sans')
+        ->and($lookup->classify('Crimson Text – Semi Bold'))->toBe('serif')
+        ->and($lookup->classify('Crimson Text &#8211'))->toBe('serif')
+        ->and(FontLookup::normalizeName('WooCommerce'))->toBeNull()
+        ->and(FontLookup::normalizeName('eicons'))->toBeNull()
         ->and($lookup->classify('UnknownBoutiqueFoundryXYZ'))->toBeNull();
 });

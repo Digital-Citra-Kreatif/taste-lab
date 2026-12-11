@@ -11,6 +11,7 @@ use App\Models\Taste\DesignCapture;
 use App\Models\Taste\TaxonomyAttribute;
 use DOMDocument;
 use DOMXPath;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 use TasteLab\Ai\Decisions\DecisionsRunner;
 use TasteLab\Ai\Exceptions\BudgetExceededException;
@@ -437,13 +438,15 @@ final class MeasurementService
         $found = [];
 
         $addFamily = static function (string $name) use (&$found): void {
-            $normalized = FontLookup::normalizeName($name);
+            $normalized = FontLookup::canonicalBaseName($name) ?? FontLookup::normalizeName($name);
             if ($normalized === null || FontLookup::isGenericOrIgnored($normalized)) {
                 return;
             }
 
             if (! isset($found[$normalized])) {
-                $found[$normalized] = trim($name, " \t\n\r\0\x0B\"'");
+                $cleanLabel = html_entity_decode(trim($name, " \t\n\r\0\x0B\"'"), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                $cleanLabel = trim((string) (preg_replace('/&#\d+;?/', '', $cleanLabel) ?? $cleanLabel));
+                $found[$normalized] = $cleanLabel !== '' ? $cleanLabel : $normalized;
             }
         };
 
@@ -496,14 +499,15 @@ final class MeasurementService
         }
 
         // 3. @font-face declarations in HTML/CSS
-        if ($rawHtml !== '' && preg_match_all('/@font-face\s*\{[^}]*?font-family\s*:\s*([^;}\n]+)/is', $rawHtml, $ffMatches)) {
+        $decodedCssHtml = $rawHtml !== '' ? html_entity_decode($rawHtml, ENT_QUOTES | ENT_HTML5, 'UTF-8') : '';
+        if ($decodedCssHtml !== '' && preg_match_all('/@font-face\s*\{[^}]*?font-family\s*:\s*([^;}\n]+)/is', $decodedCssHtml, $ffMatches)) {
             foreach ($ffMatches[1] as $fam) {
                 $addFamily($fam);
             }
         }
 
         // 4. Inline CSS font-family declarations (primary family of stack)
-        if ($rawHtml !== '' && preg_match_all('/font-family\s*:\s*([^;}"\'\n<>{}]+)/i', $rawHtml, $cssMatches)) {
+        if ($decodedCssHtml !== '' && preg_match_all('/font-family\s*:\s*([^;}\n<>{}]+)/i', $decodedCssHtml, $cssMatches)) {
             foreach ($cssMatches[1] as $stackStr) {
                 foreach (explode(',', $stackStr) as $part) {
                     $trimmed = trim($part, " \t\n\r\0\x0B\"'");
@@ -643,7 +647,7 @@ final class MeasurementService
     }
 
     /**
-     * @param  \Illuminate\Contracts\Filesystem\Filesystem  $disk
+     * @param  Filesystem  $disk
      */
     private function measurePageLength($disk, DesignCapture $capture): int
     {
@@ -708,7 +712,7 @@ final class MeasurementService
     }
 
     /**
-     * @param  \Illuminate\Contracts\Filesystem\Filesystem  $disk
+     * @param  Filesystem  $disk
      */
     private function readCaptureFile($disk, mixed $path): ?string
     {
@@ -720,7 +724,7 @@ final class MeasurementService
     }
 
     /**
-     * @param  \Illuminate\Contracts\Filesystem\Filesystem  $disk
+     * @param  Filesystem  $disk
      */
     private function readHtml($disk, ?string $htmlPath): string
     {

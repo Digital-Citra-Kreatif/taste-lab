@@ -13,6 +13,7 @@ use App\Models\Taste\TaxonomyAttribute;
 use App\Models\User;
 use App\Support\Taste\EmbeddingVector;
 use Database\Seeders\TaxonomyV1Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -20,7 +21,6 @@ use TasteLab\Ai\Models\AiCall;
 use TasteLab\Ai\Notifications\BudgetExceededNotification;
 use TasteLab\Curation\Jobs\DescribeDesignJob;
 use TasteLab\Curation\Jobs\QualityGateAndDedupeJob;
-use TasteLab\Curation\Services\CurationPipeline;
 use TasteLab\Decisions\Facades\Decisions;
 use TasteLab\Decisions\Requests\DecisionRequest;
 
@@ -248,12 +248,12 @@ it('pauses queued curation jobs when curation budget cap is reached and sends no
 
     DescribeDesignJob::dispatch($design->id);
 
-    expect(\Illuminate\Support\Facades\DB::table('jobs')->count())->toBe(1);
+    expect(DB::table('jobs')->count())->toBe(1);
 
     $this->artisan('queue:work', ['--once' => true])->assertExitCode(0);
 
     // Released back into the queue with a delay rather than executed or deleted
-    expect(\Illuminate\Support\Facades\DB::table('jobs')->count())->toBe(1)
+    expect(DB::table('jobs')->count())->toBe(1)
         ->and($design->fresh()?->description)->toBeNull();
     Http::assertNothingSent();
     Notification::assertSentTo($admin, BudgetExceededNotification::class);

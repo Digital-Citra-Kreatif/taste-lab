@@ -61,6 +61,17 @@ final class FontLookup
         'swiper-icons',
         'slick',
         'lucide',
+        'star',
+        'woocommerce',
+        'eicons',
+        'etmodules',
+        'revicons',
+        'flexslider-icon',
+        'themify',
+        'eleganticons',
+        'ionicons',
+        'feather',
+        'simple-line-icons',
     ];
 
     public function classify(string $family): ?string
@@ -107,7 +118,10 @@ final class FontLookup
 
     public static function normalizeName(string $family): ?string
     {
-        $clean = trim($family, " \t\n\r\0\x0B\"'");
+        $decoded = html_entity_decode($family, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        // Strip truncated HTML entities like "&quot" or "&#8211" at CSS boundaries
+        $decoded = preg_replace('/&(?:quot|apos|amp|lt|gt|nbsp|#\d+);?/i', '', $decoded) ?? $decoded;
+        $clean = trim($decoded, " \t\n\r\0\x0B\"'");
         if ($clean === '' || str_starts_with($clean, 'var(') || str_contains($clean, '{')) {
             return null;
         }
@@ -118,6 +132,8 @@ final class FontLookup
         }
 
         $clean = preg_replace('/\s+Fallback$/i', '', $clean) ?? $clean;
+        // Strip en-dash / em-dash weight descriptors (e.g. "Crimson Text – Semi Bold")
+        $clean = preg_replace('/\s*[–—]\s*(?:ultra\s*light|extra\s*light|semi\s*bold|extra\s*bold|regular|medium|bold|light|thin|black|heavy|italic).*$/iu', '', $clean) ?? $clean;
         $clean = strtolower(trim((string) preg_replace('/\s+/', ' ', $clean)));
 
         if ($clean === '' || in_array($clean, self::IGNORED_TOKENS, true)) {
@@ -131,6 +147,24 @@ final class FontLookup
         }
 
         return $clean;
+    }
+
+    public static function canonicalBaseName(string $family): ?string
+    {
+        $normalized = self::normalizeName($family);
+        if ($normalized === null) {
+            return null;
+        }
+
+        $stripped = preg_replace(
+            '/(?:[-\s_]+(?:variable|var|vf|regular|medium|bold|semibold|light|thin|black|heavy|italic|display|text|headline|body|web|pro|std|lt|mt))+$/i',
+            '',
+            $normalized,
+        ) ?? $normalized;
+
+        $stripped = trim($stripped, ' -_');
+
+        return $stripped !== '' ? $stripped : $normalized;
     }
 
     /**
@@ -172,6 +206,6 @@ final class FontLookup
             $name,
         ) ?? $name;
 
-        return trim($result, " -_");
+        return trim($result, ' -_');
     }
 }

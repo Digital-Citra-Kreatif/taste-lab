@@ -7,6 +7,7 @@ namespace TasteLab\Curation\Console;
 use App\Enums\Taste\SourceKind;
 use App\Models\Taste\Source;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Collection;
 use TasteLab\Curation\Services\CurationPipeline;
 
 final class CurateCommand extends Command
@@ -61,9 +62,9 @@ final class CurateCommand extends Command
     }
 
     /**
-     * @return \Illuminate\Database\Eloquent\Collection<int, Source>
+     * @return Collection<int, Source>
      */
-    private function resolveSources(?string $sourceArg): \Illuminate\Database\Eloquent\Collection
+    private function resolveSources(?string $sourceArg): Collection
     {
         if ($sourceArg === null || trim($sourceArg) === '') {
             return Source::query()->active()->orderBy('kind')->orderBy('name')->get();

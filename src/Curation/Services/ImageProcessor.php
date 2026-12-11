@@ -72,10 +72,14 @@ final class ImageProcessor
      */
     public function processTall(string $rawBytes, int $targetWidth, int $maxHeight): array
     {
-        $this->ensureMemoryHeadroom();
-
         $targetWidth = max(1, $targetWidth);
         $maxHeight = max(1, $maxHeight);
+
+        if (extension_loaded('imagick')) {
+            return $this->processTallWithImagick($rawBytes, $targetWidth, $maxHeight);
+        }
+
+        $this->ensureMemoryHeadroom();
         $src = $this->decode($rawBytes);
 
         try {
@@ -254,7 +258,72 @@ final class ImageProcessor
             throw new CurationException('Unable to decode screenshot image bytes.');
         }
 
+        if (! imageistruecolor($img)) {
+            imagepalettetotruecolor($img);
+        }
+
         return $img;
+    }
+
+    /**
+     * Use native Imagick C-heap processing for tall full-page screenshots to avoid PHP memory exhaustion.
+     *
+     * @return array{webp: string, width: int, height: int, orig_height: int, truncated: bool}
+     */
+    private function processTallWithImagick(string $rawBytes, int $targetWidth, int $maxHeight): array
+    {
+        $imagick = new \Imagick;
+
+        try {
+            $imagick->readImageBlob($rawBytes);
+            $srcW = max(1, $imagick->getImageWidth());
+            $srcH = max(1, $imagick->getImageHeight());
+
+            if ($srcW !== $targetWidth) {
+                $scaledH = max(1, (int) round($srcH * ($targetWidth / $srcW)));
+                $origHeight = $scaledH;
+                $truncated = $scaledH > $maxHeight;
+
+                if ($truncated) {
+                    $cropSrcH = max(1, (int) round($maxHeight * ($srcW / $targetWidth)));
+                    $imagick->cropImage($srcW, $cropSrcH, 0, 0);
+                    $imagick->setImagePage(0, 0, 0, 0);
+                    $imagick->resizeImage($targetWidth, $maxHeight, \Imagick::FILTER_LANCZOS, 1);
+                } else {
+                    $imagick->resizeImage($targetWidth, $scaledH, \Imagick::FILTER_LANCZOS, 1);
+                }
+            } else {
+                $origHeight = $srcH;
+                $truncated = $srcH > $maxHeight;
+
+                if ($truncated) {
+                    $imagick->cropImage($srcW, $maxHeight, 0, 0);
+                    $imagick->setImagePage(0, 0, 0, 0);
+                }
+            }
+
+            $webpQuality = max(1, min(100, (int) config('taste.curation.webp_quality', 82)));
+            $imagick->setImageFormat('webp');
+            $imagick->setImageCompressionQuality($webpQuality);
+            $webp = $imagick->getImageBlob();
+
+            if ($webp === '') {
+                throw new CurationException('Failed to encode WebP screenshot via Imagick.');
+            }
+
+            return [
+                'webp' => $webp,
+                'width' => $imagick->getImageWidth(),
+                'height' => $imagick->getImageHeight(),
+                'orig_height' => $origHeight,
+                'truncated' => $truncated,
+            ];
+        } catch (\ImagickException $e) {
+            throw new CurationException("Imagick failed processing tall screenshot: {$e->getMessage()}", 0, $e);
+        } finally {
+            $imagick->clear();
+            $imagick->destroy();
+        }
     }
 
     private function encodeWebp(GdImage $image, int $quality): string
@@ -291,8 +360,8 @@ final class ImageProcessor
         }
 
         $bytes = $this->parseBytes($limit);
-        if ($bytes > 0 && $bytes < 512 * 1024 * 1024) {
-            @ini_set('memory_limit', '512M');
+        if ($bytes > 0 && $bytes < 1024 * 1024 * 1024) {
+            @ini_set('memory_limit', '1024M');
         }
     }
 
