@@ -1,0 +1,14 @@
+.env
+__pycache__/
+*.pyc
+captures/*.png
+captures/*.jpg
+captures/*.jpeg
+captures/*.webp
+captures/*.html
+captures/*.html.gz
+captures/*.json
+!captures/manifest.json
+results/*.json
+results/*.jsonl
+!results/summary.json
