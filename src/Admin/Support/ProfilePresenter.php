@@ -176,6 +176,8 @@ final class ProfilePresenter
         $writerNeutralByAttr = self::indexWriterNotes($writerOutput['neutral'] ?? []);
         $writerUnclearByAttr = self::indexWriterNotes($writerOutput['unclear'] ?? []);
 
+        $claimReviews = is_array($activeProfile->claim_reviews) ? $activeProfile->claim_reviews : [];
+
         $likeChips = self::formatPolarChips(
             traits: is_array($export['likes'] ?? null) ? $export['likes'] : [],
             direction: 'like',
@@ -187,6 +189,7 @@ final class ProfilePresenter
             taxonomyVersion: $taxonomyVersion,
             settledThreshold: $settledThreshold,
             strengthSaturation: $strengthSaturation,
+            claimReviews: $claimReviews,
         );
 
         $dislikeChips = self::formatPolarChips(
@@ -200,6 +203,7 @@ final class ProfilePresenter
             taxonomyVersion: $taxonomyVersion,
             settledThreshold: $settledThreshold,
             strengthSaturation: $strengthSaturation,
+            claimReviews: $claimReviews,
         );
 
         $neutralChips = self::formatNeutralChips(
@@ -239,6 +243,19 @@ final class ProfilePresenter
             );
         }
 
+        $previousProfile = $profiles->first(
+            static fn (Profile $p): bool => $p->version === $activeProfile->version - 1,
+        );
+        $diffAgainstPrevious = null;
+        if ($previousProfile !== null) {
+            $diffAgainstPrevious = app(ProfileDiffService::class)->diff(
+                baseline: $previousProfile,
+                candidate: $activeProfile,
+                attributeLabels: $attributeLabels,
+                designLabels: $designLabels,
+            );
+        }
+
         $canRefine = $project->status !== ProjectStatus::Done
             && $project->active_session_id === $session->id
             && $session->status !== SessionStatus::Archived;
@@ -252,6 +269,7 @@ final class ProfilePresenter
             'swipeUrl' => $swipeUrl,
             'activeSessionStatus' => $project->activeSession?->status->value,
             'diffAgainstConfirmed' => $diffAgainstConfirmed,
+            'diffAgainstPrevious' => $diffAgainstPrevious,
             'profile' => [
                 'id' => $activeProfile->id,
                 'version' => $activeProfile->version,
@@ -281,6 +299,11 @@ final class ProfilePresenter
                     'neutral' => $neutralChips,
                     'dislike' => $dislikeChips,
                 ],
+                'evidence_revision' => $activeProfile->evidence_revision,
+                'session_evidence_revision' => (int) ($session->evidence_revision ?? 0),
+                'draft_stale' => $activeProfile->draft_stale
+                    || ($activeProfile->evidence_revision !== null && (int) ($session->evidence_revision ?? 0) !== $activeProfile->evidence_revision),
+                'comment_interpretations' => self::formatCommentInterpretations($swipes),
                 'unclear' => $unclearItems,
                 'moodboard' => $moodboard,
                 'overrides_count' => count($overrides),
@@ -386,6 +409,7 @@ final class ProfilePresenter
      * @param  array<string, array{why: string, evidence: list<string>}>  $writerPolarByKey
      * @param  Collection<int, Swipe>  $swipes
      * @param  array<string, Swipe>  $swipesByDesignId
+     * @param  array<string, mixed>  $claimReviews
      * @return list<array<string, mixed>>
      */
     private static function formatPolarChips(
@@ -399,6 +423,7 @@ final class ProfilePresenter
         int $taxonomyVersion,
         float $settledThreshold,
         float $strengthSaturation,
+        array $claimReviews = [],
     ): array {
         $chips = [];
 
@@ -438,6 +463,18 @@ final class ProfilePresenter
                 taxonomyVersion: $taxonomyVersion,
             );
 
+            $contradicting = self::resolveChipEvidence(
+                attrKey: $attrKey,
+                value: $value,
+                attrDef: $attrDef,
+                direction: $direction === 'like' ? 'dislike' : 'like',
+                writerCitedIds: [],
+                swipes: $swipes,
+                swipesByDesignId: $swipesByDesignId,
+                taxonomyVersion: $taxonomyVersion,
+            );
+            $claimReview = is_array($claimReviews[$feature] ?? null) ? ($claimReviews[$feature]['review'] ?? null) : null;
+
             $chips[] = [
                 'id' => $feature,
                 'feature' => $feature,
@@ -456,6 +493,9 @@ final class ProfilePresenter
                 'settled' => $settled || $override !== null,
                 'overridden' => $override !== null,
                 'override_direction' => is_string($override['direction'] ?? null) ? $override['direction'] : null,
+                'claim_review' => is_string($claimReview) ? $claimReview : null,
+                'supporting_design' => $evidenceDesigns[0] ?? null,
+                'contradicting_design' => $contradicting[0] ?? null,
                 'why' => $writerEntry['why'] ?? null,
                 'evidence_designs' => $evidenceDesigns,
                 'options' => self::attributeOptions($attrDef, []),
@@ -724,6 +764,59 @@ final class ProfilePresenter
         }
 
         return $best;
+    }
+
+    /**
+     * How Jev read each parsed comment, so the reviewer can correct it.
+     *
+     * @param  Collection<int, Swipe>  $swipes
+     * @return list<array<string, mixed>>
+     */
+    private static function formatCommentInterpretations(Collection $swipes): array
+    {
+        $interpretations = [];
+
+        foreach ($swipes as $swipe) {
+            $signals = is_array($swipe->parsed_signals) ? $swipe->parsed_signals : null;
+            if ($signals === null || $swipe->comment === null || trim($swipe->comment) === '') {
+                continue;
+            }
+
+            $groups = [];
+            $groupSignals = is_array($signals['groups'] ?? null) ? $signals['groups'] : [];
+            foreach ($groupSignals as $groupName => $entry) {
+                if (! is_string($groupName) || ! is_array($entry)) {
+                    continue;
+                }
+                $choice = is_string($entry['choice'] ?? null) ? $entry['choice'] : null;
+                $applied = $entry['applied_direction'] ?? null;
+                if ($choice === 'not_mentioned' && $applied === null) {
+                    continue;
+                }
+                $groups[] = [
+                    'group' => $groupName,
+                    'choice' => $choice,
+                    'applied_direction' => is_string($applied) ? $applied : null,
+                    'probabilities' => is_array($entry['probabilities'] ?? null) ? $entry['probabilities'] : [],
+                    'corrected' => isset($entry['corrected_by']),
+                ];
+            }
+
+            if ($groups === []) {
+                continue;
+            }
+
+            $interpretations[] = [
+                'swipe_id' => $swipe->id,
+                'design_id' => $swipe->design_id,
+                'design_label' => $swipe->design !== null ? self::designDisplayName($swipe->design) : null,
+                'comment' => $swipe->comment,
+                'actionable' => (bool) ($signals['actionable'] ?? false),
+                'groups' => $groups,
+            ];
+        }
+
+        return $interpretations;
     }
 
     /**

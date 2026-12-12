@@ -195,6 +195,10 @@ final class TastePlugin extends BasePlugin
                         ->name('projects.profiles.narrative');
                     Route::put('projects/{project}/profiles/{profile}/notes', [ProjectProfilesController::class, 'updateNotes'])
                         ->name('projects.profiles.notes');
+                    Route::put('projects/{project}/profiles/{profile}/claim-reviews', [ProjectProfilesController::class, 'markClaim'])
+                        ->name('projects.profiles.claim-reviews');
+                    Route::put('projects/{project}/profiles/{profile}/comment-corrections', [ProjectProfilesController::class, 'correctComment'])
+                        ->name('projects.profiles.comment-corrections');
                     Route::post('projects/{project}/profiles/{profile}/regenerate', [ProjectProfilesController::class, 'regenerate'])
                         ->name('projects.profiles.regenerate');
                     Route::post('projects/{project}/profiles/{profile}/refine', [ProjectProfilesController::class, 'refine'])

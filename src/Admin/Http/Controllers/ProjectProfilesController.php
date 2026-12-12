@@ -229,6 +229,75 @@ final class ProjectProfilesController
         return $this->redirectOrJsonAfterMutation($request, $project, $profile, $updated, 'Notes saved.');
     }
 
+    public function markClaim(
+        Request $request,
+        Project $project,
+        Profile $profile,
+        ProfileReviewService $review,
+    ): RedirectResponse|JsonResponse {
+        Gate::authorize('manageEvaluation', $project);
+        abort_unless($profile->project_id === $project->id, 404);
+
+        /** @var array{feature: string, review: string} $validated */
+        $validated = $request->validate([
+            'feature' => ['required', 'string'],
+            'review' => ['required', 'string', 'in:wrong,depends,doesnt_matter'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $updated = $review->markClaim($profile, $validated['feature'], $validated['review'], $user);
+        } catch (InvalidArgumentException $exception) {
+            if ($this->wantsPlainJson($request)) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+
+            return back()->withErrors(['feature' => $exception->getMessage()]);
+        }
+
+        return $this->redirectOrJsonAfterMutation($request, $project, $profile, $updated, 'Claim marked.');
+    }
+
+    public function correctComment(
+        Request $request,
+        Project $project,
+        Profile $profile,
+        ProfileReviewService $review,
+    ): RedirectResponse|JsonResponse {
+        Gate::authorize('manageEvaluation', $project);
+        abort_unless($profile->project_id === $project->id, 404);
+
+        /** @var array{swipe_id: string, group: string, direction: string|null} $validated */
+        $validated = $request->validate([
+            'swipe_id' => ['required', 'string'],
+            'group' => ['required', 'string'],
+            'direction' => ['nullable', 'string', 'in:like,dislike'],
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+
+        try {
+            $updated = $review->correctCommentInterpretation(
+                $profile,
+                $validated['swipe_id'],
+                $validated['group'],
+                $validated['direction'] ?? null,
+                $user,
+            );
+        } catch (InvalidArgumentException $exception) {
+            if ($this->wantsPlainJson($request)) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+
+            return back()->withErrors(['group' => $exception->getMessage()]);
+        }
+
+        return $this->redirectOrJsonAfterMutation($request, $project, $profile, $updated, 'Comment reading corrected.');
+    }
+
     public function regenerate(
         Request $request,
         Project $project,
@@ -277,7 +346,8 @@ final class ProjectProfilesController
         ));
 
         try {
-            $session = $review->refineWithMoreSwipes($profile, $focus, $user);
+            $roundSize = $request->boolean('targeted') ? 5 : null;
+            $session = $review->refineWithMoreSwipes($profile, $focus, $user, $roundSize);
         } catch (InvalidLifecycleTransitionException $exception) {
             if ($this->wantsPlainJson($request)) {
                 return response()->json(['message' => $exception->getMessage()], 422);

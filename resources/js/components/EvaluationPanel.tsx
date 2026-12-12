@@ -303,14 +303,21 @@ export function EvaluationPanel({ project, sessions, earlierProjects, canManage 
                                                 {activeSession.swipes_count > 0 ? 'Resume swiping' : 'Start swiping'}
                                             </Link>
                                         </Button>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            disabled={busyAction !== null}
-                                            onClick={() => handleConclude(activeSession.id)}
-                                        >
-                                            {busyAction === `conclude:${activeSession.id}` ? 'Concluding…' : 'Conclude'}
-                                        </Button>
+                                        {activeSession.can_conclude ? (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                disabled={busyAction !== null}
+                                                onClick={() => handleConclude(activeSession.id)}
+                                            >
+                                                {busyAction === `conclude:${activeSession.id}` ? 'Concluding…' : 'Conclude'}
+                                            </Button>
+                                        ) : (
+                                            <span className="taste:text-xs taste:text-muted-foreground" data-testid="conclude-locked-hint">
+                                                Conclude unlocks at {activeSession.min_swipes ?? 30} ratings (
+                                                {activeSession.non_skip_swipes ?? 0} so far)
+                                            </span>
+                                        )}
                                     </>
                                 ) : (
                                     <>
@@ -364,10 +371,11 @@ export function EvaluationPanel({ project, sessions, earlierProjects, canManage 
                                 />
                             </div>
                             <p className="taste:text-xs taste:text-muted-foreground">
-                                Round {activeSession.round} · {activeSession.swipes_count} swipes recorded
-                                {activeSession.convergence?.estimated_remaining != null
-                                    ? ` · about ${activeSession.convergence.estimated_remaining} more`
-                                    : ' · Posterior & round selection initialize when swipes run (W9).'}
+                                Round {activeSession.round} · {activeSession.non_skip_swipes ?? activeSession.swipes_count}{' '}
+                                ratings recorded
+                                {activeSession.stop_reason
+                                    ? ` · stopped (${activeSession.stop_reason})`
+                                    : ` · draft review at ${activeSession.min_swipes ?? 30} ratings`}
                             </p>
                         </div>
 

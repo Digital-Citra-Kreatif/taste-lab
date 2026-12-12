@@ -37,6 +37,7 @@ final class SwipeController
                 'name' => $project->name,
                 'client_name' => $project->client_name,
                 'status' => $project->status->value,
+                'brief' => $project->brief,
             ],
             'session' => $session !== null ? [
                 'id' => $session->id,

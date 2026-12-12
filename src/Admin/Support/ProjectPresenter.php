@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TasteLab\Admin\Support;
 
 use App\Enums\Taste\ProfileStatus;
+use App\Enums\Taste\SessionStatus;
 use App\Models\Taste\EvaluationSession;
 use App\Models\Taste\Project;
 use App\Models\User;
@@ -30,6 +31,9 @@ final class ProjectPresenter
         if ($project->activeSession !== null) {
             $project->activeSession->loadCount([
                 'swipes as swipes_count' => fn ($query) => $query->whereNull('undone_at'),
+                'swipes as non_skip_swipes_count' => fn ($query) => $query->whereNull('undone_at')
+                    ->where('kind', 'swipe')
+                    ->where('verdict', '!=', 'skip'),
             ]);
         }
 
@@ -40,6 +44,9 @@ final class ProjectPresenter
             ])
             ->withCount([
                 'swipes as swipes_count' => fn ($query) => $query->whereNull('undone_at'),
+                'swipes as non_skip_swipes_count' => fn ($query) => $query->whereNull('undone_at')
+                    ->where('kind', 'swipe')
+                    ->where('verdict', '!=', 'skip'),
             ])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -149,6 +156,9 @@ final class ProjectPresenter
     public static function formatSession(EvaluationSession $session): array
     {
         $swipesCount = $session->getAttribute('swipes_count');
+        $nonSkipSwipes = $session->getAttribute('non_skip_swipes_count');
+        $nonSkipCount = is_numeric($nonSkipSwipes) ? (int) $nonSkipSwipes : 0;
+        $minSwipes = (int) ($session->settings['min_swipes'] ?? config('taste.evaluation.min_swipes', 30));
 
         return [
             'id' => $session->id,
@@ -163,6 +173,10 @@ final class ProjectPresenter
             'seed' => $session->seed,
             'round' => $session->round,
             'swipes_count' => is_numeric($swipesCount) ? (int) $swipesCount : 0,
+            'non_skip_swipes' => $nonSkipCount,
+            'min_swipes' => $minSwipes,
+            'can_conclude' => $session->status === SessionStatus::Running && $nonSkipCount >= $minSwipes,
+            'stop_reason' => $session->stop_reason?->value,
             'convergence' => $session->convergence,
             'concluded_at' => $session->concluded_at?->toIso8601String(),
             'archived_at' => $session->archived_at?->toIso8601String(),
