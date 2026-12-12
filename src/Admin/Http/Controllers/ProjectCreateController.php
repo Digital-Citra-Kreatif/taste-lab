@@ -10,6 +10,9 @@ use App\Jobs\Taste\RunCreateJob;
 use App\Models\Taste\Generation;
 use App\Models\Taste\Project;
 use App\Models\User;
+use App\Services\Taste\Create\CreateRunService;
+use App\Services\Taste\Create\HtmlDirectionValidator;
+use App\Services\Taste\Create\LocalCreateDisk;
 use App\Services\Taste\Create\TokenExporter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -33,6 +36,8 @@ final class ProjectCreateController
 {
     public function __construct(
         private readonly TokenExporter $tokenExporter,
+        private readonly CreateRunService $createRuns,
+        private readonly HtmlDirectionValidator $htmlValidator,
     ) {}
 
     public function index(Request $request, Project $project): Response
@@ -45,24 +50,63 @@ final class ProjectCreateController
         return Inertia::render('Taste/Projects/CreateRuns', CreatePresenter::pageProps($project, $user));
     }
 
-    public function store(StartCreateRunRequest $request, Project $project): RedirectResponse
+    public function store(StartCreateRunRequest $request, Project $project): JsonResponse|RedirectResponse
     {
         Gate::authorize('view', $project);
 
         abort_unless($request->user()?->can(Permissions::CREATE_RUN) === true, 403);
 
-        RunCreateJob::dispatch(
-            $project->id,
-            $project->confirmed_profile_id,
-            ['generate_images' => (bool) $request->boolean('generate_images')],
-        );
+        LocalCreateDisk::assertLocal();
 
-        return back()->with('success', 'Create run queued. Progress will appear here.');
+        $profile = $project->confirmedProfile;
+
+        if ($profile === null) {
+            return back()->withErrors(['profile' => 'Create requires a confirmed taste profile. Confirm the profile on the review board first.']);
+        }
+
+        $user = $request->user();
+
+        $options = ['generate_images' => $this->imagesEnabled() && (bool) $request->boolean('generate_images')];
+
+        // Persist the idempotent pending run first so a double submit
+        // returns the same row (and dispatches no second paid job), and
+        // so the review sheet can poll this run by id immediately.
+        [$run, $created] = $this->createRuns->createPendingRun($project, $profile, (int) $user->getKey(), $options);
+
+        if ($created) {
+            RunCreateJob::dispatch($project->id, $profile->id, $options, $run->id);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'id' => $run->id,
+                'run_id' => $run->id,
+                'status' => $run->status->value,
+                'deduplicated' => ! $created,
+            ], 202);
+        }
+
+        return back()
+            ->with('success', $created ? 'Create run queued. Progress will appear here.' : 'A Create run for this profile is already in progress; showing that run.')
+            ->with('create_run_id', $run->id);
     }
 
     public function status(Request $request, Project $project): JsonResponse
     {
         Gate::authorize('view', $project);
+
+        $runId = $request->query('run_id');
+
+        if (is_string($runId) && $runId !== '') {
+            $run = Generation::query()
+                ->where('project_id', $project->id)
+                ->where('kind', GenerationKind::Brief->value)
+                ->find($runId);
+
+            abort_unless($run !== null, 404);
+
+            return response()->json($this->statusPayload($run));
+        }
 
         $latest = Generation::query()
             ->where('project_id', $project->id)
@@ -74,14 +118,77 @@ final class ProjectCreateController
             return response()->json(['status' => 'idle', 'progress' => null]);
         }
 
-        $output = is_array($latest->output) ? $latest->output : [];
+        return response()->json($this->statusPayload($latest));
+    }
 
-        return response()->json([
-            'id' => $latest->id,
-            'status' => $latest->status->value,
-            'progress' => is_array($output['progress'] ?? null) ? $output['progress'] : null,
-            'error' => $latest->error,
+    public function statusByRun(Request $request, Project $project, Generation $run): JsonResponse
+    {
+        Gate::authorize('view', $project);
+        abort_unless($run->project_id === $project->id && $run->kind === GenerationKind::Brief, 404);
+
+        return response()->json($this->statusPayload($run));
+    }
+
+    /**
+     * Record a reviewer's decision for a flagged/incomplete/failed clone
+     * check. An approved decision (with who/when/note) unblocks ZIP
+     * export; any other status stays blocked until then.
+     */
+    public function cloneReview(Request $request, Project $project, Generation $generation): JsonResponse|RedirectResponse
+    {
+        Gate::authorize('view', $project);
+        abort_unless($generation->project_id === $project->id, 404);
+        abort_unless($generation->kind === GenerationKind::Direction, 404);
+        abort_unless($request->user()?->can(Permissions::CREATE_RUN) === true, 403);
+
+        $validated = $request->validate([
+            'decision' => ['required', 'string', 'in:approved,rejected'],
+            'note' => ['required', 'string', 'min:3', 'max:1000'],
         ]);
+
+        $clone = is_array($generation->clone_check) ? $generation->clone_check : [];
+        $clone['status'] ??= 'incomplete';
+        $clone['passed'] ??= false;
+        $clone['review'] = [
+            'decision' => $validated['decision'],
+            'reviewer_id' => (int) $request->user()->getKey(),
+            'reviewer_name' => (string) $request->user()->getAttribute('name'),
+            'reviewed_at' => now()->toIso8601String(),
+            'note' => $validated['note'],
+        ];
+
+        $generation->forceFill(['clone_check' => $clone])->save();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'id' => $generation->id,
+                'clone_status' => $clone['status'],
+                'review' => $clone['review'],
+            ]);
+        }
+
+        return back()->with('success', 'Clone-check review recorded.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function statusPayload(Generation $run): array
+    {
+        $output = is_array($run->output) ? $run->output : [];
+
+        return [
+            'id' => $run->id,
+            'run_id' => $run->id,
+            'status' => $run->status->value,
+            'progress' => is_array($output['progress'] ?? null) ? $output['progress'] : null,
+            'error' => $run->error,
+        ];
+    }
+
+    private function imagesEnabled(): bool
+    {
+        return (bool) config('taste.create.images_enabled', false);
     }
 
     public function vote(VoteGenerationRequest $request, Project $project, Generation $generation): RedirectResponse
@@ -101,9 +208,10 @@ final class ProjectCreateController
         abort_unless($generation->project_id === $project->id, 404);
         abort_unless(in_array($variant, ['fold', 'full', 'mobile'], true), 404);
 
+        $diskName = LocalCreateDisk::assertLocal();
         $screenshots = is_array($generation->screenshots) ? $generation->screenshots : [];
         $relative = $screenshots[$variant] ?? null;
-        $disk = Storage::disk((string) config('taste.storage.disk', 'taste'));
+        $disk = Storage::disk($diskName);
 
         if (! is_string($relative) || ! $disk->exists($relative)) {
             abort(404, 'Screenshot not found.');
@@ -119,7 +227,7 @@ final class ProjectCreateController
 
         $output = is_array($generation->output) ? $generation->output : [];
         $relative = $output['path'] ?? null;
-        $disk = Storage::disk((string) config('taste.storage.disk', 'taste'));
+        $disk = Storage::disk(LocalCreateDisk::assertLocal());
 
         if (! is_string($relative) || ! $disk->exists($relative)) {
             abort(404, 'Image not found.');
@@ -133,13 +241,30 @@ final class ProjectCreateController
         Gate::authorize('view', $project);
         abort_unless($generation->project_id === $project->id, 404);
 
-        $disk = Storage::disk((string) config('taste.storage.disk', 'taste'));
+        $disk = Storage::disk(LocalCreateDisk::assertLocal());
 
         if ($generation->html_path === null || ! $disk->exists($generation->html_path)) {
             abort(404, 'HTML not found.');
         }
 
-        return response($disk->get($generation->html_path), 200, ['Content-Type' => 'text/html; charset=utf-8']);
+        $html = (string) $disk->get($generation->html_path);
+        $errors = $this->htmlValidator->validate($html);
+
+        if ($errors !== []) {
+            abort(422, 'Stored direction HTML failed static validation and will not be served: '.implode(' | ', $errors));
+        }
+
+        // Served only into the review sheet's sandboxed iframe (no
+        // allow-scripts / allow-same-origin) and fenced by this CSP if
+        // it is ever opened directly.
+        return response($html, 200, [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'Content-Security-Policy' => "default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; sandbox",
+            'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'no-referrer',
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+            'Cache-Control' => 'no-store',
+        ]);
     }
 
     public function exportZip(Request $request, Project $project, Generation $generation): BinaryFileResponse|SymfonyResponse
@@ -148,16 +273,37 @@ final class ProjectCreateController
         abort_unless($generation->project_id === $project->id, 404);
         abort_unless($generation->kind === GenerationKind::Direction, 404);
 
-        $disk = Storage::disk((string) config('taste.storage.disk', 'taste'));
-        $zipPath = sys_get_temp_dir().'/taste-direction-'.$generation->id.'.zip';
+        $disk = Storage::disk(LocalCreateDisk::assertLocal());
+
+        $clone = is_array($generation->clone_check) ? $generation->clone_check : [];
+        $reviewApproved = (($clone['review']['decision'] ?? null) === 'approved');
+        $reviewRejected = (($clone['review']['decision'] ?? null) === 'rejected');
+        $cloneStatus = $clone['status'] ?? null;
+
+        if ($reviewRejected || ($cloneStatus !== 'passed' && ! $reviewApproved)) {
+            abort(403, 'ZIP export is blocked until a reviewer records a decision for this clone check (status: '.($cloneStatus ?? 'missing').').');
+        }
+
+        $sanitizedHtml = null;
+
+        if ($generation->html_path !== null && $disk->exists($generation->html_path)) {
+            $sanitizedHtml = (string) $disk->get($generation->html_path);
+            $errors = $this->htmlValidator->validate($sanitizedHtml);
+
+            if ($errors !== []) {
+                abort(422, 'Stored direction HTML failed static validation and will not be exported: '.implode(' | ', $errors));
+            }
+        }
+
+        $zipPath = sys_get_temp_dir().'/taste-direction-'.$generation->id.'-'.uniqid().'.zip';
         $zip = new ZipArchive;
 
         if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             abort(500, 'Could not create ZIP.');
         }
 
-        if ($generation->html_path !== null && $disk->exists($generation->html_path)) {
-            $zip->addFile($disk->path($generation->html_path), 'index.html');
+        if ($sanitizedHtml !== null) {
+            $zip->addFromString('index.html', $sanitizedHtml);
         }
 
         $screenshots = is_array($generation->screenshots) ? $generation->screenshots : [];
@@ -179,7 +325,13 @@ final class ProjectCreateController
             $output = is_array($image->output) ? $image->output : [];
             $relative = $output['path'] ?? null;
 
-            if (is_string($relative) && $disk->exists($relative)) {
+            // Only assets actually referenced by the exported markup are
+            // packaged; orphan generated images must not imply they were
+            // used by the direction.
+            $referenced = $sanitizedHtml !== null && is_string($relative)
+                && (str_contains($sanitizedHtml, $relative) || str_contains($sanitizedHtml, basename($relative)));
+
+            if ($referenced && $disk->exists($relative)) {
                 $extension = pathinfo($relative, PATHINFO_EXTENSION) ?: 'png';
                 $zip->addFile($disk->path($relative), sprintf('images/image-%d.%s', $index + 1, $extension));
             }

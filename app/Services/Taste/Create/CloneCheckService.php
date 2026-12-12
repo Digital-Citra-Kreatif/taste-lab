@@ -22,7 +22,13 @@ use TasteLab\Library\Services\EmbeddingMatrixService;
  * Clone check (SPEC §10.3): embedding cosine vs every reference fold and
  * the library's nearest 5 (fail >= 0.92), plus a Decisions Noul/Score
  * check against the 3 nearest references (fail is_near_copy >= 0.5 or
- * layout_similarity >= 4). All numbers stored on the generation.
+ * layout_similarity >= 4 on the 1-5 scale).
+ *
+ * Every run records expected vs completed comparisons and a status of
+ * passed / flagged / incomplete / failed. Missing embeddings, images,
+ * an empty library index, or fallback/synthetic Decisions answers make
+ * the check incomplete — never passed. Only a calibrated threshold
+ * breach is flagged. All numbers are stored on the generation.
  */
 final readonly class CloneCheckService
 {
@@ -43,46 +49,72 @@ final readonly class CloneCheckService
         $decisionsNearest = (int) config('taste.create.clone_check.decisions_nearest', 3);
 
         $embeddingModel = (string) config('taste.embeddings.model', 'google/gemini-embedding-2');
-        $result = $this->embeddings->embedImage(
-            $foldPath,
-            task: 'clone_check_embed',
-            related: $related ?? $generation,
-            projectId: $generation->project_id,
-            scope: AiCall::SCOPE_CREATE,
-        );
-        $vector = EmbeddingVector::fromArray($result->vector)->normalized();
+        $expectedReferenceComparisons = count($referenceIds);
+        $expectedDecisionComparisons = $expectedReferenceComparisons === 0
+            ? 0
+            : min($decisionsNearest, $expectedReferenceComparisons);
+
+        try {
+            $result = $this->embeddings->embedImage(
+                $foldPath,
+                task: 'clone_check_embed',
+                related: $related ?? $generation,
+                projectId: $generation->project_id,
+                scope: AiCall::SCOPE_CREATE,
+            );
+            $vector = EmbeddingVector::fromArray($result->vector)->normalized();
+        } catch (\Throwable $e) {
+            return $this->failedResult(
+                expectedReferenceComparisons: $expectedReferenceComparisons,
+                expectedLibraryComparisons: $libraryNearest,
+                expectedDecisionComparisons: $expectedDecisionComparisons,
+                libraryIndexSize: 0,
+                embeddingModel: $embeddingModel,
+                message: 'Clone check failed: the generated fold could not be embedded ('.$e->getMessage().').',
+            );
+        }
 
         $referenceScores = [];
+        $missingReferenceIds = [];
 
         foreach ($referenceIds as $referenceId) {
             $design = Design::query()->find($referenceId);
 
             if ($design === null) {
+                $missingReferenceIds[] = $referenceId;
+
                 continue;
             }
 
             $score = $this->cosineToDesign($vector, $design, $embeddingModel);
 
-            if ($score !== null) {
-                $referenceScores[] = [
-                    'design_id' => $referenceId,
-                    'site_name' => $design->site_name,
-                    'cosine' => round($score, 4),
-                ];
+            if ($score === null) {
+                $missingReferenceIds[] = $referenceId;
+
+                continue;
             }
+
+            $referenceScores[] = [
+                'design_id' => $referenceId,
+                'site_name' => $design->site_name,
+                'cosine' => round($score, 4),
+            ];
         }
 
         usort($referenceScores, static fn (array $a, array $b): int => $b['cosine'] <=> $a['cosine']);
 
-        $libraryScores = $this->nearestInLibrary($vector, $embeddingModel, $libraryNearest);
+        [$libraryScores, $libraryIndexSize] = $this->nearestInLibrary($vector, $embeddingModel, $libraryNearest);
+        $expectedLibraryComparisons = $libraryIndexSize === 0
+            ? $libraryNearest
+            : min($libraryNearest, $libraryIndexSize);
 
-        $failed = false;
+        $breached = false;
         $failingReferenceId = null;
         $warnings = [];
 
         foreach (array_merge($referenceScores, $libraryScores) as $entry) {
             if ($entry['cosine'] >= $maxCosine) {
-                $failed = true;
+                $breached = true;
                 $failingReferenceId ??= $entry['design_id'];
                 $warnings[] = sprintf(
                     'Embedding cosine %.4f with %s [%s] meets/exceeds the %.2f clone threshold.',
@@ -96,25 +128,49 @@ final readonly class CloneCheckService
 
         $nearestForDecisions = array_slice($referenceScores, 0, $decisionsNearest);
         $decisionResults = [];
+        $attemptedDecisionComparisons = 0;
+        $completedDecisionComparisons = 0;
+        $uncalibratedDecisionComparisons = 0;
+        $missingDecisionIds = [];
 
         foreach ($nearestForDecisions as $entry) {
             $decision = $this->decisionsCheck($foldPath, $entry['design_id'], $generation);
 
             if ($decision === null) {
+                $missingDecisionIds[] = $entry['design_id'];
+                $warnings[] = sprintf('Decisions comparison vs [%s] could not be completed (missing reference image or unavailable answer).', $entry['design_id']);
+
                 continue;
             }
 
+            $attemptedDecisionComparisons++;
             $decisionResults[] = [
                 'design_id' => $entry['design_id'],
                 'cosine' => $entry['cosine'],
                 ...$decision,
             ];
 
+            $isCalibrated = $decision['source'] === 'decisions';
+
+            if (! $isCalibrated) {
+                $uncalibratedDecisionComparisons++;
+                $warnings[] = sprintf(
+                    'Decisions comparison vs [%s] used %s probabilities (source: %s) and does not count as a completed calibrated check.',
+                    $entry['design_id'],
+                    $decision['source'] === 'synthetic' ? 'synthetic' : 'fallback',
+                    $decision['source'],
+                );
+
+                continue;
+            }
+
+            $completedDecisionComparisons++;
+
             $maxNearCopy = (float) config('taste.create.clone_check.max_is_near_copy', 0.50);
             $maxLayout = (int) config('taste.create.clone_check.max_layout_similarity', 4);
 
             if ($decision['is_near_copy'] >= $maxNearCopy || $decision['layout_similarity'] >= $maxLayout) {
-                $failed = true;
+                $breached = true;
                 $failingReferenceId ??= $entry['design_id'];
                 $warnings[] = sprintf(
                     'Decisions check vs [%s]: is_near_copy %.2f, layout_similarity %d (thresholds %.2f / %d).',
@@ -127,8 +183,37 @@ final readonly class CloneCheckService
             }
         }
 
+        if ($missingReferenceIds !== []) {
+            $warnings[] = sprintf(
+                'Missing reference embeddings for %d of %d references; those comparisons are incomplete.',
+                count($missingReferenceIds),
+                $expectedReferenceComparisons,
+            );
+        }
+
+        if ($libraryIndexSize === 0) {
+            $warnings[] = 'Library embedding index is empty; library comparisons are incomplete.';
+        }
+
+        $expectedComparisons = $expectedReferenceComparisons + $expectedLibraryComparisons + $expectedDecisionComparisons;
+        $completedComparisons = count($referenceScores) + count($libraryScores) + $completedDecisionComparisons;
+
+        $incomplete = $expectedComparisons === 0
+            || count($referenceScores) < $expectedReferenceComparisons
+            || $libraryIndexSize === 0
+            || count($libraryScores) < $expectedLibraryComparisons
+            || $completedDecisionComparisons < $expectedDecisionComparisons
+            || $uncalibratedDecisionComparisons > 0;
+
+        $status = match (true) {
+            $breached => 'flagged',
+            $incomplete => 'incomplete',
+            default => 'passed',
+        };
+
         return [
-            'passed' => ! $failed,
+            'passed' => $status === 'passed',
+            'status' => $status,
             'failing_reference_id' => $failingReferenceId,
             'max_cosine' => $referenceScores === [] ? null : $referenceScores[0]['cosine'],
             'nearest_references' => $decisionResults !== [] ? $decisionResults : $referenceScores,
@@ -138,11 +223,32 @@ final readonly class CloneCheckService
             'warnings' => $warnings,
             'regenerated' => false,
             'checked_at' => now()->toIso8601String(),
+            'expected_comparisons' => $expectedComparisons,
+            'completed_comparisons' => $completedComparisons,
+            'checks' => [
+                'reference_embeddings' => [
+                    'expected' => $expectedReferenceComparisons,
+                    'completed' => count($referenceScores),
+                    'missing_design_ids' => $missingReferenceIds,
+                ],
+                'library_nearest' => [
+                    'expected' => $expectedLibraryComparisons,
+                    'completed' => count($libraryScores),
+                    'index_size' => $libraryIndexSize,
+                ],
+                'decisions' => [
+                    'expected' => $expectedDecisionComparisons,
+                    'completed' => $completedDecisionComparisons,
+                    'attempted' => $attemptedDecisionComparisons,
+                    'uncalibrated' => $uncalibratedDecisionComparisons,
+                    'missing_design_ids' => $missingDecisionIds,
+                ],
+            ],
         ];
     }
 
     /**
-     * @return array{is_near_copy: float, layout_similarity: int}|null
+     * @return array{is_near_copy: float, layout_similarity: int, layout_similarity_position: float, source: string, uncalibrated: bool, fallback: bool, synthetic: bool, fallback_model: string|null}|null
      */
     public function decisionsCheck(string $generationFoldPath, string $referenceDesignId, Generation $generation): ?array
     {
@@ -191,21 +297,124 @@ final readonly class CloneCheckService
             return null;
         }
 
-        $result = $this->decisions->send(
-            $builder,
-            task: 'clone_check',
-            related: $generation,
-            projectId: $generation->project_id,
-            scope: AiCall::SCOPE_CREATE,
-        );
+        try {
+            $result = $this->decisions->send(
+                $builder,
+                task: 'clone_check',
+                related: $generation,
+                projectId: $generation->project_id,
+                scope: AiCall::SCOPE_CREATE,
+            );
 
-        $noul = $result->response->noul('is_near_copy');
-        $score = $result->response->score('layout_similarity');
+            $noul = $result->response->noul('is_near_copy');
+            $score = $result->response->score('layout_similarity');
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $synthetic = $this->isSynthetic($result->response->annotations, $result->response->model, $result->response->provider);
+        $fallback = $result->uncalibrated || $result->fallbackModel !== null || $this->isFallback($result->response->annotations);
+        $source = $synthetic ? 'synthetic' : ($fallback ? 'fallback' : 'decisions');
+
+        // laravel-decisions reindexes score levels to a zero-based
+        // position (0..4 for this 1-5 question); add the scale minimum
+        // back, as TaggingService does, before comparing to the 1-5
+        // threshold. Position 3 is therefore level 4 ("strong
+        // resemblance") and must flag at threshold 4.
+        $scaleMinimum = 1;
+        $layoutSimilarity = max(1, min(5, $score->nearestLevel() + $scaleMinimum));
 
         return [
             'is_near_copy' => round($noul->probability, 4),
-            'layout_similarity' => $score->nearestLevel(),
+            'layout_similarity' => $layoutSimilarity,
+            'layout_similarity_position' => round($score->position, 4),
+            'source' => $source,
+            'uncalibrated' => $fallback,
+            'fallback' => $fallback && ! $synthetic,
+            'synthetic' => $synthetic,
+            'fallback_model' => $result->fallbackModel,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function failedResult(
+        int $expectedReferenceComparisons,
+        int $expectedLibraryComparisons,
+        int $expectedDecisionComparisons,
+        int $libraryIndexSize,
+        string $embeddingModel,
+        string $message,
+    ): array {
+        return [
+            'passed' => false,
+            'status' => 'failed',
+            'failing_reference_id' => null,
+            'max_cosine' => null,
+            'nearest_references' => [],
+            'reference_cosines' => [],
+            'nearest_library' => [],
+            'embedding_model' => $embeddingModel,
+            'warnings' => [$message],
+            'regenerated' => false,
+            'checked_at' => now()->toIso8601String(),
+            'expected_comparisons' => $expectedReferenceComparisons + $expectedLibraryComparisons + $expectedDecisionComparisons,
+            'completed_comparisons' => 0,
+            'checks' => [
+                'reference_embeddings' => [
+                    'expected' => $expectedReferenceComparisons,
+                    'completed' => 0,
+                    'missing_design_ids' => [],
+                ],
+                'library_nearest' => [
+                    'expected' => $expectedLibraryComparisons,
+                    'completed' => 0,
+                    'index_size' => $libraryIndexSize,
+                ],
+                'decisions' => [
+                    'expected' => $expectedDecisionComparisons,
+                    'completed' => 0,
+                    'attempted' => 0,
+                    'uncalibrated' => 0,
+                    'missing_design_ids' => [],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $annotations
+     */
+    private function isSynthetic(array $annotations, string $model, ?string $provider): bool
+    {
+        if ($model === 'fake-decisions' || $provider === 'fake') {
+            return true;
+        }
+
+        foreach ($annotations as $annotation) {
+            if (is_array($annotation) && (($annotation['type'] ?? null) === 'fake_ai' || ($annotation['fake'] ?? false) === true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  array<int|string, mixed>  $annotations
+     */
+    private function isFallback(array $annotations): bool
+    {
+        foreach ($annotations as $annotation) {
+            if (is_array($annotation)
+                && (($annotation['type'] ?? null) === DecisionsRunner::UNCALIBRATED_ANNOTATION_TYPE
+                    || ($annotation['uncalibrated'] ?? false) === true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function cosineToDesign(EmbeddingVector $vector, Design $design, string $embeddingModel): ?float
@@ -229,7 +438,7 @@ final readonly class CloneCheckService
     }
 
     /**
-     * @return list<array{design_id: string, site_name: string|null, cosine: float}>
+     * @return array{0: list<array{design_id: string, site_name: string|null, cosine: float}>, 1: int}
      */
     private function nearestInLibrary(EmbeddingVector $vector, string $embeddingModel, int $limit): array
     {
@@ -244,8 +453,10 @@ final readonly class CloneCheckService
             $scores[$designId] = $vector->cosine($candidate);
         }
 
+        $indexSize = count($scores);
+
         if ($scores === []) {
-            return [];
+            return [[], $indexSize];
         }
 
         arsort($scores, SORT_NUMERIC);
@@ -263,6 +474,6 @@ final readonly class CloneCheckService
             ];
         }
 
-        return $results;
+        return [$results, $indexSize];
     }
 }
