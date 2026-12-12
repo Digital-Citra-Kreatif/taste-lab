@@ -62,6 +62,34 @@ it('removes excluded references from the pool', function (): void {
     expect($selected)->not->toContain('ref-e');
 });
 
+it('pads to the target count when coverage saturates early (regression)', function (): void {
+    // ref-a/ref-b/ref-c already cover every liked trait, so greedy cover
+    // stops at 3 — below the 4-reference minimum. Selection must pad with
+    // the best remaining references instead of throwing.
+    $traits = ['density' => 0.9, 'whitespace' => 0.8, 'corners' => 0.7];
+
+    $candidates = [
+        'ref-a' => ['density' => 0.95, 'whitespace' => 0.9, 'corners' => 0.9],
+        'ref-b' => ['density' => 0.9, 'whitespace' => 0.85, 'corners' => 0.85],
+        'ref-c' => ['density' => 0.85, 'whitespace' => 0.8, 'corners' => 0.8],
+        'ref-d' => ['density' => 0.4, 'whitespace' => 0.3, 'corners' => 0.2],
+        'ref-e' => ['density' => 0.3, 'whitespace' => 0.2, 'corners' => 0.1],
+        'ref-f' => ['density' => 0.2, 'whitespace' => 0.1, 'corners' => 0.05],
+    ];
+
+    $selected = app(ReferenceSetSelector::class)->select(
+        traitWeights: $traits,
+        candidateScores: $candidates,
+        targetCount: 6,
+        minCount: 4,
+        maxCount: 8,
+    );
+
+    expect($selected)->toHaveCount(6)
+        ->and($selected)->toContain('ref-a')
+        ->and($selected)->toContain('ref-d');
+});
+
 it('throws when the pool has too few references', function (): void {
     app(ReferenceSetSelector::class)->select(
         traitWeights: ['density' => 1.0],

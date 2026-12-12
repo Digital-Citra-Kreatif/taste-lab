@@ -27,6 +27,33 @@ final class TraitMapBuilder
     }
 
     /**
+     * Drops weakest liked traits until the trait count fits the citation
+     * capacity of the selected references (cap trait count times reference
+     * count). With floor-based caps some counts are infeasible as-is
+     * (7 traits, cap 1, 6 references = capacity 6); the strongest traits
+     * are kept and the rest surface as uncovered in the trait map.
+     *
+     * @param  list<string>  $traits
+     * @param  array<string, float>  $traitWeights  trait => liked weight
+     * @return list<string>
+     */
+    public static function fitWithinCapacity(array $traits, array $traitWeights, int $referenceCount, float $maxTraitShare = 0.25): array
+    {
+        if ($referenceCount <= 0) {
+            return $traits;
+        }
+
+        $sorted = $traits;
+        usort($sorted, static fn (string $a, string $b): int => ($traitWeights[$b] ?? 0.0) <=> ($traitWeights[$a] ?? 0.0));
+
+        while ($sorted !== [] && count($sorted) > self::maxCitations(count($sorted), $maxTraitShare) * $referenceCount) {
+            array_pop($sorted);
+        }
+
+        return $sorted;
+    }
+
+    /**
      * @param  list<string>  $traits  liked trait keys
      * @param  array<string, array<string, float>>  $scoresByReference  reference id => (trait => score)
      * @param  list<string>  $referenceIds  selected references (order = tie-break)

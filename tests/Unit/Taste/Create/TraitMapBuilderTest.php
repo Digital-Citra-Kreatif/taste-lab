@@ -48,6 +48,19 @@ it('assigns scarce traits before generalists fill their only reference cap (regr
     app(TraitMapBuilder::class)->assertWithinCap($built['trait_map'], 8, 0.25);
 });
 
+it('fits traits within citation capacity by dropping the weakest (regression)', function (): void {
+    // 7 traits at a 25% cap => 1 citation/reference; 6 references can only
+    // cite 6 traits. The weakest liked trait must be dropped, not violated.
+    $traits = ['t1', 't2', 't3', 't4', 't5', 't6', 't7'];
+    $weights = ['t1' => 0.95, 't2' => 0.9, 't3' => 0.85, 't4' => 0.8, 't5' => 0.75, 't6' => 0.7, 't7' => 0.65];
+
+    $fitted = TraitMapBuilder::fitWithinCapacity($traits, $weights, 6, 0.25);
+
+    expect($fitted)->toHaveCount(6)
+        ->and($fitted)->not->toContain('t7')
+        ->and(count($fitted))->toBeLessThanOrEqual(TraitMapBuilder::maxCitations(count($fitted), 0.25) * 6);
+});
+
 it('flags traits no reference exhibits and cap breaches as violations', function (): void {
     $traits = ['t1', 't2', 't3', 't4'];
     $refs = ['ref-a', 'ref-b'];

@@ -17,7 +17,7 @@ export function DemoModeBadge() {
     return (
         <div
             data-testid="demo-mode-badge"
-            className="taste:pointer-events-none taste:fixed taste:bottom-4 taste:left-4 taste:z-50"
+            className="taste:pointer-events-none taste:fixed taste:top-[68px] taste:left-1/2 taste:z-50 taste:-translate-x-1/2"
         >
             <Badge variant="warning">Demo mode — fake AI (TASTE_FAKE_AI)</Badge>
         </div>

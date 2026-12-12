@@ -135,6 +135,11 @@ final readonly class CreateRunService
                 throw new ReferenceSetException('No liked trait is exhibited by the selected references; cannot build a trait map.');
             }
 
+            // Some trait counts are infeasible under the citation cap for the
+            // selected reference count (e.g. 7 traits, cap 1, 6 references);
+            // keep the strongest traits within capacity, rest are uncovered.
+            $mappableTraits = TraitMapBuilder::fitWithinCapacity($mappableTraits, $likedTraits, count($selected), $maxShare);
+
             $built = $this->traitMapBuilder->build($mappableTraits, $scores, $selected, $maxShare);
 
             if ($built['violations'] !== []) {

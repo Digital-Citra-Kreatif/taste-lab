@@ -83,12 +83,17 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
 
     await expect(like).toBeVisible();
     await expect(page.getByTestId('demo-mode-badge')).toBeVisible();
+    // Wait for the first card image to actually load (blur placeholder -> image).
+    await page.waitForFunction(() => {
+        const img = document.querySelector('[data-testid="swipe-card"] img[alt="Website fold screenshot"]');
+        return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0;
+    }, undefined, { timeout: 20_000 }).catch(() => undefined);
     await expectNoHorizontalOverflow(page);
     await shot(page, viewport, 'swipe-cold-start');
 
     // Expand flyout (Space), then close it.
     await page.keyboard.press('Space');
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(2500);
     await shot(page, viewport, 'swipe-expand');
     await page.keyboard.press('Escape');
 
@@ -149,7 +154,9 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
                 );
             }
             await continueButton.click({ timeout: 15_000 });
-            await page.waitForTimeout(500);
+            // Wait until the next round's card replaces the round-break view,
+            // otherwise the loop re-detects the (now advancing) Continue button.
+            await expect(page.getByTestId('verdict-like')).toBeVisible({ timeout: 30_000 });
             continue;
         }
 
@@ -219,6 +226,8 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
     const foldShot = page.locator('img[alt*="fold screenshot"]').first();
     await expect(foldShot).toBeVisible({ timeout: 300_000 });
     await expect(page.getByText(/references synthesized/)).toBeVisible();
+    await foldShot.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(800);
     await expectNoHorizontalOverflow(page);
     await shot(page, viewport, 'create-review-sheet');
 

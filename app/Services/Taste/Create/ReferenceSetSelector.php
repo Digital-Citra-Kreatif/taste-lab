@@ -115,6 +115,38 @@ final class ReferenceSetSelector
             $covered = $this->coveredTraits($selected, $pool, $coverageThreshold);
         }
 
+        // Coverage can saturate before the target/minimum count is reached
+        // (a few strong references cover every liked trait). Synthesizing
+        // from several references is the point of the set, so pad with the
+        // highest-scoring remaining references instead of failing.
+        while (count($selected) < $target) {
+            $bestId = null;
+            $bestScore = null;
+
+            foreach ($pool as $id => $scores) {
+                if (in_array($id, $selected, true)) {
+                    continue;
+                }
+
+                $total = 0.0;
+
+                foreach ($traitWeights as $trait => $weight) {
+                    $total += $weight * max(0.0, (float) ($scores[$trait] ?? 0.0));
+                }
+
+                if ($bestScore === null || $total > $bestScore) {
+                    $bestScore = $total;
+                    $bestId = $id;
+                }
+            }
+
+            if ($bestId === null) {
+                break;
+            }
+
+            $selected[] = $bestId;
+        }
+
         if (count($selected) < $minCount) {
             throw new ReferenceSetException(sprintf(
                 'Greedy set cover found only %d references covering the liked traits; %d are required.',
