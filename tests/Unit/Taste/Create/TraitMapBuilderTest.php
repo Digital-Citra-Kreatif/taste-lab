@@ -25,6 +25,29 @@ it('cites the best-scoring reference per trait within the 25% cap', function ():
     app(TraitMapBuilder::class)->assertWithinCap($built['trait_map'], 8, 0.25);
 });
 
+it('assigns scarce traits before generalists fill their only reference cap (regression)', function (): void {
+    // t8 is exhibited only by ref-d. Input-order greedy fills ref-d with
+    // t6/t7 first and then cannot assign t8 within the cap; scarce-first
+    // assignment finds the feasible map.
+    $traits = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8'];
+    $refs = ['ref-a', 'ref-b', 'ref-c', 'ref-d'];
+
+    $scores = [
+        'ref-a' => ['t1' => 0.9, 't2' => 0.9, 't3' => 0.1, 't4' => 0.1, 't5' => 0.1, 't6' => 0.8, 't7' => 0.8, 't8' => 0.0],
+        'ref-b' => ['t1' => 0.8, 't2' => 0.8, 't3' => 0.9, 't4' => 0.9, 't5' => 0.1, 't6' => 0.1, 't7' => 0.1, 't8' => 0.0],
+        'ref-c' => ['t1' => 0.1, 't2' => 0.1, 't3' => 0.8, 't4' => 0.8, 't5' => 0.9, 't6' => 0.1, 't7' => 0.1, 't8' => 0.0],
+        'ref-d' => ['t1' => 0.1, 't2' => 0.1, 't3' => 0.1, 't4' => 0.1, 't5' => 0.8, 't6' => 0.9, 't7' => 0.9, 't8' => 0.9],
+    ];
+
+    $built = app(TraitMapBuilder::class)->build($traits, $scores, $refs, 0.25);
+
+    expect($built['violations'])->toBe([])
+        ->and($built['trait_map']['t8']['reference_id'] ?? null)->toBe('ref-d')
+        ->and($built['citations'])->each(fn ($c) => $c->toBeLessThanOrEqual(2));
+
+    app(TraitMapBuilder::class)->assertWithinCap($built['trait_map'], 8, 0.25);
+});
+
 it('flags traits no reference exhibits and cap breaches as violations', function (): void {
     $traits = ['t1', 't2', 't3', 't4'];
     $refs = ['ref-a', 'ref-b'];

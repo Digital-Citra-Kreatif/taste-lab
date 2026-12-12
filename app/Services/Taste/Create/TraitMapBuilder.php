@@ -39,7 +39,13 @@ final class TraitMapBuilder
         $traitMap = [];
         $violations = [];
 
-        foreach ($traits as $trait) {
+        // Assign scarce traits first: a trait only one reference exhibits
+        // strongly must claim that reference before generalist traits fill
+        // its citation cap. Plain input-order greedy can paint itself into
+        // a corner and breach the cap even when a feasible map exists.
+        $orderedTraits = $this->orderByScarcity($traits, $scoresByReference, $referenceIds);
+
+        foreach ($orderedTraits as $trait) {
             $candidates = [];
 
             foreach ($referenceIds as $order => $referenceId) {
@@ -103,6 +109,61 @@ final class TraitMapBuilder
         }
 
         return ['trait_map' => $traitMap, 'citations' => $citations, 'violations' => $violations];
+    }
+
+    /**
+     * Orders traits by constrainedness: fewest strongly-exhibiting references
+     * first (a reference counts as exhibiting when its score reaches at
+     * least half the best score, floored at 0.10), then highest best score,
+     * then input order for determinism.
+     *
+     * @param  list<string>  $traits
+     * @param  array<string, array<string, float>>  $scoresByReference
+     * @param  list<string>  $referenceIds
+     * @return list<string>
+     */
+    private function orderByScarcity(array $traits, array $scoresByReference, array $referenceIds): array
+    {
+        $decorated = [];
+
+        foreach ($traits as $index => $trait) {
+            $best = null;
+            $viable = 0;
+
+            foreach ($referenceIds as $referenceId) {
+                $score = (float) ($scoresByReference[$referenceId][$trait] ?? 0.0);
+                $best = $best === null ? $score : max($best, $score);
+            }
+
+            $threshold = max(0.10, ($best ?? 0.0) * 0.5);
+
+            foreach ($referenceIds as $referenceId) {
+                if ((float) ($scoresByReference[$referenceId][$trait] ?? 0.0) >= $threshold) {
+                    $viable++;
+                }
+            }
+
+            $decorated[] = [
+                'trait' => $trait,
+                'viable' => $viable,
+                'best' => $best ?? 0.0,
+                'index' => $index,
+            ];
+        }
+
+        usort($decorated, static function (array $a, array $b): int {
+            $byViable = $a['viable'] <=> $b['viable'];
+
+            if ($byViable !== 0) {
+                return $byViable;
+            }
+
+            $byBest = $b['best'] <=> $a['best'];
+
+            return $byBest !== 0 ? $byBest : $a['index'] <=> $b['index'];
+        });
+
+        return array_map(static fn (array $row): string => $row['trait'], $decorated);
     }
 
     /**

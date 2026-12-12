@@ -53,7 +53,7 @@ return [
 
     'demo' => [
         'admin_email' => env('TASTE_DEMO_ADMIN_EMAIL', 'admin@taste-lab.local'),
-        'admin_password' => env('TASTE_DEMO_ADMIN_PASSWORD', 'demo-admin-123'),
+        'admin_password' => env('TASTE_DEMO_ADMIN_PASSWORD', 'Demo-admin-123!'),
         'admin_name' => env('TASTE_DEMO_ADMIN_NAME', 'Demo Admin'),
         'designs' => (int) env('TASTE_DEMO_DESIGNS', 120),
         'embedding_dims' => (int) env('TASTE_FAKE_EMBEDDING_DIMS', 32),

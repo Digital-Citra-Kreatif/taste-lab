@@ -18,7 +18,7 @@ it('seeds a swipeable demo library, admin user and project without paid AI', fun
         '--designs' => 25,
         '--skip-real-captures' => true,
         '--admin-email' => 'demo-admin@example.test',
-        '--admin-password' => 'demo-secret-123',
+        '--admin-password' => 'Demo-secret-123!',
     ])->assertSuccessful();
 
     $designs = Design::query()->get();

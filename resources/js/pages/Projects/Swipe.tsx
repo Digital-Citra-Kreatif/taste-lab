@@ -282,6 +282,11 @@ function SwipePage({
                     await sleep(waitMs);
                 }
 
+                // Bound each attempt so a hung request cannot stall the sync
+                // chain (and with it the round-break Continue button) forever.
+                const controller = new AbortController();
+                const timeout = window.setTimeout(() => controller.abort(), 20_000);
+
                 try {
                     const result = await fetchJson<RecordSwipeResponse>(
                         adminUrl(`taste/sessions/${sessionId}/swipes`),
@@ -291,6 +296,7 @@ function SwipePage({
                                 'Idempotency-Key': `${sessionId}:${payload.design_id}`,
                             },
                             body: JSON.stringify(payload),
+                            signal: controller.signal,
                         },
                     );
                     return result;
@@ -300,6 +306,8 @@ function SwipePage({
                         break;
                     }
                     lastError = err instanceof Error ? err.message : 'Network error';
+                } finally {
+                    window.clearTimeout(timeout);
                 }
             }
 
@@ -375,10 +383,17 @@ function SwipePage({
                         }
 
                         // Refresh prefetch window when no local staged swipe is waiting.
-                        if (!stagedSwipeRef.current && remainingPending === 0) {
+                        // Never prefetch past a completed round: populating the card
+                        // queue here would unmount the round-break view (and its
+                        // Continue button) before the user taps Continue.
+                        if (!stagedSwipeRef.current && remainingPending === 0 && !adjustedComplete) {
+                            const prefetchController = new AbortController();
+                            const prefetchTimeout = window.setTimeout(() => prefetchController.abort(), 20_000);
+
                             try {
                                 const nextState = await fetchJson<SwipeNextResponse>(
                                     adminUrl(`taste/sessions/${sessionId}/next`),
+                                    { signal: prefetchController.signal },
                                 );
                                 setCardQueue((prev) => {
                                     const filtered = (nextState.card ? [nextState.card, ...(nextState.prefetch ?? [])] : [])
@@ -395,10 +410,17 @@ function SwipePage({
                                 });
                             } catch {
                                 // Non-fatal: next card is already prefetched locally.
+                            } finally {
+                                window.clearTimeout(prefetchTimeout);
                             }
                         }
                     } finally {
-                        setInFlightCount((c) => Math.max(0, c - 1));
+                        // Always clear this swipe from the pending set (also on
+                        // failure, where the early return skips the delete above)
+                        // and derive the counter from the set so it cannot drift
+                        // and leave the round-break Continue button disabled.
+                        pendingSyncIdsRef.current.delete(payload.design_id);
+                        setInFlightCount(pendingSyncIdsRef.current.size);
                     }
                 });
         },
@@ -884,6 +906,7 @@ function SwipePage({
 
     return (
         <>
+            <DemoModeBadge />
             <Head title={`${project.name} — Swipe`} />
 
             <div
