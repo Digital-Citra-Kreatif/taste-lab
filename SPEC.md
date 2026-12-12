@@ -732,11 +732,13 @@ Rules for every workstream:
 
 ## 15. Open questions for the owner
 
-1. **Names**: product name (Taste Lab is a working name), package names, and GitHub org (`Digital-Citra-Kreatif` like the Sunrice repos, or another).
-2. **Shared AI tiers package**: extract the tier/failover/Meta-provider code from `sunrice-ai-assistant` into a `sunrice/ai-models` package now (both apps use it), or copy the config shape now and extract later? *(Recommended: later, after Taste Lab's W5 proves the shape.)*
-3. **Client swiping**: should clients swipe themselves via a link in v2? It affects whether the swipe UI must live outside the admin.
-4. **Section-level swiping**: v2 idea: crop hero / navigation / cards / footer from captures (Jev Box can locate them) and swipe on sections for sharper signals. In or out of the roadmap?
-5. **Dwell time**: use it as a weak signal (long look before a like = stronger like)? Off in v1.
-6. **Create outputs**: is static HTML enough, or should a direction also export to a Sunrice starter, Google Stitch or Figma?
-7. **Library size and refresh**: is 1,500–3,000 designs at launch right, and should the library refresh monthly from the galleries automatically?
-8. **Hosting**: local Herd/Valet for internal use, or a server so the team can use it from anywhere?
+Items marked *Interim* were decided by the coordinating agent while the owner was away (2026-12-12); the owner may override any of them.
+
+1. ~~**Names**~~ **Decided 2026-12-12:** keep Taste Lab, `preference-engine` and `laravel-decisions`; repos are private under `Digital-Citra-Kreatif`.
+2. **Shared AI tiers package**: extract the tier/failover/Meta-provider code from `sunrice-ai-assistant` into a `sunrice/ai-models` package now (both apps use it), or copy the config shape now and extract later? *(Recommended: later, after Taste Lab's W5 proves the shape.)* *Interim: later.*
+3. ~~**Client swiping**~~ **Decided 2026-12-12: yes, plan for it in v2.** Clients swipe through a signed, expiring share link without an account. Design implications to keep now: the swipe screen and its JSON endpoints must not depend on admin-only layout or the admin user (the `SwipeSessionDriver` boundary already isolates the logic); a session records who swiped (staff user or invited guest); a guest sees no library metadata, profile or admin navigation; the project owner reviews the client's profile on the review board as usual.
+4. **Section-level swiping**: v2 idea: crop hero / navigation / cards / footer from captures (Jev Box can locate them) and swipe on sections for sharper signals. In or out of the roadmap? *Interim: roadmap v2, not v1.*
+5. **Dwell time**: use it as a weak signal (long look before a like = stronger like)? Off in v1. *Interim: stays off in v1; telemetry records it so it can be tested later.*
+6. **Create outputs**: is static HTML enough, or should a direction also export to a Sunrice starter, Google Stitch or Figma? *Interim: static HTML + tokens in v1; Sunrice starter export is the first v2 candidate.*
+7. **Library size and refresh**: is 1,500–3,000 designs at launch right, and should the library refresh monthly from the galleries automatically? *Interim: start with what credits allow (300+ for the pilot), aim for 1,500–3,000; monthly refresh after the pilot.*
+8. **Hosting**: local Herd/Valet for internal use, or a server so the team can use it from anywhere? *Interim: local for the pilot; decide on a server after it.*

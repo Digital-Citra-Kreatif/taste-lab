@@ -160,6 +160,21 @@ it('creates, edits, archives, and restores projects and logs every change', func
             ->has('industries'));
 });
 
+it('renders the create page for a user with taste.create.run', function () {
+    $designer = projectUserWithRole('designer');
+    $project = Project::factory()->for($designer, 'owner')->create();
+
+    expect($designer->can('taste.create.run'))->toBeTrue();
+
+    $this->actingAs($designer)
+        ->get("/admin/taste/projects/{$project->id}/create")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Taste/Projects/CreateRuns', false)
+            ->where('project.id', $project->id)
+            ->where('canRunCreate', true));
+});
+
 it('uses latest taxonomy industry options on project creation page', function () {
     TaxonomyAttribute::factory()->choice()->create([
         'key' => 'industry',

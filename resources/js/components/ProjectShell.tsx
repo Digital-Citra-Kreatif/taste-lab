@@ -89,7 +89,7 @@ export function ProjectShell({ project, activeTab, canManage, onSelectTab, child
                 : adminUrl(`taste/projects/${project.id}?tab=evaluation`),
         },
         { key: 'profile', label: 'Profile', href: adminUrl(`taste/projects/${project.id}/profile`) },
-        { key: 'create', label: 'Create', href: adminUrl(`taste/projects/${project.id}?tab=create`) },
+        { key: 'create', label: 'Create', href: adminUrl(`taste/projects/${project.id}/create`) },
         { key: 'history', label: 'History', href: adminUrl(`taste/projects/${project.id}?tab=history`) },
     ];
 
