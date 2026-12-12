@@ -42,6 +42,7 @@ interface StagedSwipe {
     payload: RecordSwipePayload;
     previousRound: SwipeRoundInfo;
     previousConfidence: SwipeConfidenceInfo;
+    previousCanFinish: boolean;
 }
 
 interface FailedSwipeItem {
@@ -357,7 +358,9 @@ function SwipePage({
 
                         setSessionStatus(result.session_status);
                         setConfidence(result.confidence);
-                        setCanFinish(result.can_finish || result.round.total_swipes + remainingPending >= result.round.min_swipes);
+                        // Eligibility always comes from the server (non-skip
+                        // minimum); never upgrade it client-side from totals.
+                        setCanFinish(result.can_finish);
                         setCanUndo(result.can_undo || remainingPending > 0);
 
                         const adjustedRemaining = Math.max(0, result.round.remaining_in_round - remainingPending);
@@ -542,10 +545,6 @@ function SwipePage({
                 total_swipes: optimisticTotal,
             }));
 
-            if (optimisticTotal >= roundInfo.min_swipes) {
-                setCanFinish(true);
-            }
-
             if (optimisticRoundComplete) {
                 // On the last card of a round, flush immediately so summary reflects all swipes.
                 enqueueSwipePost(payload);
@@ -557,6 +556,7 @@ function SwipePage({
                 payload,
                 previousRound,
                 previousConfidence,
+                previousCanFinish: canFinish,
             };
             stagedSwipeRef.current = staged;
             setStagedSwipe(staged);
@@ -564,6 +564,7 @@ function SwipePage({
             setWhyBannerPaused(false);
         },
         [
+            canFinish,
             cardQueue,
             confidence,
             currentCard,
@@ -626,7 +627,7 @@ function SwipePage({
             setCardQueue((prev) => [staged.card, ...prev]);
             setRoundInfo(staged.previousRound);
             setConfidence(staged.previousConfidence);
-            setCanFinish(staged.previousRound.total_swipes >= staged.previousRound.min_swipes);
+            setCanFinish(staged.previousCanFinish);
             setCanUndo(false);
             return;
         }
@@ -873,12 +874,25 @@ function SwipePage({
         setDraftComment(value);
     };
 
+    // Resolved groups instead of a precise countdown (draft-at-30 flow).
     const confidenceLabel = useMemo(() => {
-        if (confidence.estimated_remaining !== null && confidence.estimated_remaining > 0) {
-            return `${confidence.percent}% · about ${confidence.estimated_remaining} more`;
+        if (canFinish) {
+            return 'Draft ready to review';
         }
-        return `${confidence.percent}% confidence`;
-    }, [confidence]);
+        return `${confidence.settled_groups} of ${confidence.total_core_groups} groups resolved`;
+    }, [canFinish, confidence]);
+
+    const briefConstraint = useMemo(() => {
+        const brief = project.brief ?? '';
+        const line = brief
+            .split('\n')
+            .map((l) => l.replace(/^[\s#>*`-]+/, '').replace(/\*\*/g, '').trim())
+            .find((l) => l.length > 12);
+        if (!line) {
+            return null;
+        }
+        return line.length > 160 ? `${line.slice(0, 157)}…` : line;
+    }, [project.brief]);
 
     if (!session || !initialState) {
         return (
@@ -994,7 +1008,7 @@ function SwipePage({
                                 onClick={() => void handleFinish()}
                                 data-testid="finish-button"
                             >
-                                {finishBusy ? 'Finishing…' : "I'm done"}
+                                {finishBusy ? 'Finishing…' : 'Review draft'}
                             </Button>
                         )}
                     </div>
@@ -1041,6 +1055,7 @@ function SwipePage({
                             advancing={advancingRound}
                             canFinish={canFinish}
                             canUndo={canUndo}
+                            resumeLaterUrl={evaluationUrl}
                             onContinue={() => void handleContinueRound()}
                             onRetrySync={() => void handleRetryFailed()}
                             onUndo={() => void handleUndo()}
@@ -1077,7 +1092,7 @@ function SwipePage({
                                 <CardContent className="taste:flex taste:flex-wrap taste:gap-2">
                                     {canFinish && (
                                         <Button type="button" onClick={() => void handleFinish()}>
-                                            I&apos;m done
+                                            Review draft
                                         </Button>
                                     )}
                                     <Button variant="outline" asChild>
@@ -1088,6 +1103,20 @@ function SwipePage({
                         </div>
                     ) : (
                         <>
+                            <div
+                                className="taste:flex taste:w-full taste:max-w-3xl taste:shrink-0 taste:flex-col taste:items-center taste:gap-0.5 taste:px-2 taste:text-center"
+                                data-testid="brief-prompt"
+                            >
+                                <p className="taste:text-sm taste:font-medium taste:text-foreground">
+                                    Would this fit this brief?
+                                </p>
+                                {briefConstraint && (
+                                    <p className="taste:line-clamp-2 taste:max-w-xl taste:text-xs taste:text-muted-foreground">
+                                        {briefConstraint}
+                                    </p>
+                                )}
+                            </div>
+
                             {/* Card viewport */}
                             <SwipeCardStage
                                 card={currentCard}

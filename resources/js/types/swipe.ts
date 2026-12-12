@@ -60,6 +60,16 @@ export interface SwipeConfidenceInfo {
     converged: boolean;
     reached_cap: boolean;
     mixed_taste: boolean;
+    stop_reason?: string | null;
+}
+
+export interface SwipeTelemetry {
+    rounds?: Record<string, { total: number; non_skip: number; skips: number }>;
+    skips?: number;
+    undos?: number;
+    non_skip_swipes?: number;
+    first_draft_at?: string | null;
+    seconds_to_first_draft?: number | null;
 }
 
 export interface SwipeSummaryChip {
@@ -74,6 +84,9 @@ export interface SwipeSummary {
     headline: string;
     chips: SwipeSummaryChip[];
     skipped_count: number;
+    findings?: string[];
+    open_question?: string | null;
+    next_round_purpose?: string | null;
 }
 
 export interface SwipeNextResponse {
@@ -89,6 +102,7 @@ export interface SwipeNextResponse {
     card: SwipeCard | null;
     prefetch: SwipeCard[];
     round_summary: SwipeSummary | null;
+    telemetry?: SwipeTelemetry;
 }
 
 export interface RecordSwipePayload {
@@ -132,6 +146,7 @@ export interface FinishSessionResponse {
     total_swipes: number;
     confidence: SwipeConfidenceInfo;
     profile_url: string;
+    stop_reason?: string | null;
 }
 
 export interface SwipePageProps {
@@ -140,6 +155,7 @@ export interface SwipePageProps {
         name: string;
         client_name: string | null;
         status: string;
+        brief?: string | null;
     };
     session: {
         id: string;

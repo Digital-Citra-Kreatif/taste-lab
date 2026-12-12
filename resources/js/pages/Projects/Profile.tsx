@@ -12,6 +12,7 @@ import {
 } from '@imajiner/admin-sdk/ui';
 import { CheckCircle2, Copy, GitCompareArrows, Lock, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { ScreenshotFlyout } from '@/components/library/ScreenshotFlyout.tsx';
+import { CommentInterpretations } from '@/components/profile/CommentInterpretations.tsx';
 import { ProjectShell } from '@/components/ProjectShell.tsx';
 import { ProfileStatusBadge, formatDateTime } from '@/components/StatusBadge.tsx';
 import { MoodboardMasonry } from '@/components/profile/MoodboardMasonry.tsx';
@@ -21,6 +22,7 @@ import { TasteColumnsBoard } from '@/components/profile/TasteColumnsBoard.tsx';
 import { TraitChipModal } from '@/components/profile/TraitChipModal.tsx';
 import { UnclearPanel } from '@/components/profile/UnclearPanel.tsx';
 import type {
+    ClaimReviewKind,
     EvidenceDesign,
     MoodboardCard,
     ProfileBoardProps,
@@ -43,12 +45,14 @@ export default function ProjectsProfile({
     confirmedProfileVersion,
     activeSessionStatus,
     diffAgainstConfirmed,
+    diffAgainstPrevious,
     profile,
 }: ProfileBoardProps) {
     const [busy, setBusy] = useState(false);
     const [selectedChip, setSelectedChip] = useState<TraitChip | null>(null);
     const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
     const [showDiff, setShowDiff] = useState(Boolean(diffAgainstConfirmed?.has_changes));
+    const [showPreviousDiff, setShowPreviousDiff] = useState(false);
 
     const runPost = (path: string, data: Record<string, unknown> = {}) => {
         setBusy(true);
@@ -156,11 +160,32 @@ export default function ProjectsProfile({
         });
     };
 
-    const handleRefine = (focus: string[] = []) => {
+    const handleRefine = (focus: string[] = [], targeted = false) => {
         if (!profile) {
             return;
         }
-        runPost(`taste/projects/${project.id}/profiles/${profile.id}/refine`, { focus });
+        runPost(`taste/projects/${project.id}/profiles/${profile.id}/refine`, { focus, targeted });
+    };
+
+    const handleMarkClaim = (chip: TraitChip, review: ClaimReviewKind) => {
+        if (!profile) {
+            return;
+        }
+        runPut(`taste/projects/${project.id}/profiles/${profile.id}/claim-reviews`, {
+            feature: chip.feature,
+            review,
+        });
+    };
+
+    const handleCorrectComment = (swipeId: string, group: string, direction: 'like' | 'dislike' | null) => {
+        if (!profile) {
+            return;
+        }
+        runPut(`taste/projects/${project.id}/profiles/${profile.id}/comment-corrections`, {
+            swipe_id: swipeId,
+            group,
+            direction,
+        });
     };
 
     const handleConfirm = () => {
@@ -337,7 +362,36 @@ export default function ProjectsProfile({
                                     </span>
                                 </div>
                             )}
+
+                            {profile.draft_stale && (
+                                <div
+                                    className="taste:flex taste:items-center taste:gap-2 taste:rounded-md taste:border taste:border-amber-600/40 taste:bg-amber-50/70 taste:px-3 taste:py-2 taste:text-xs taste:text-amber-900 dark:taste:bg-amber-950/40 dark:taste:text-amber-100"
+                                    data-testid="draft-stale-banner"
+                                    role="status"
+                                >
+                                    <span>
+                                        This draft was written before the latest comment evidence landed. It is marked
+                                        stale — regenerating or correcting a comment reading will rebuild it.
+                                    </span>
+                                </div>
+                            )}
                         </div>
+
+                        {diffAgainstPrevious?.has_changes && (
+                            <div className="taste:flex taste:justify-end">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={showPreviousDiff ? 'secondary' : 'outline'}
+                                    onClick={() => setShowPreviousDiff((prev) => !prev)}
+                                >
+                                    <GitCompareArrows className="taste:mr-1.5 taste:size-3.5" />
+                                    {showPreviousDiff ? 'Hide changes from previous draft' : 'What changed since previous draft'}
+                                </Button>
+                            </div>
+                        )}
+
+                        {showPreviousDiff && diffAgainstPrevious && <ProfileDiffPanel diff={diffAgainstPrevious} />}
 
                         {showDiff && diffAgainstConfirmed && <ProfileDiffPanel diff={diffAgainstConfirmed} />}
 
@@ -357,6 +411,13 @@ export default function ProjectsProfile({
                             onRefineAll={() => handleRefine()}
                             onRefineAttribute={(attr) => handleRefine([attr])}
                             onQuickOverride={handleQuickUnclearOverride}
+                        />
+
+                        <CommentInterpretations
+                            interpretations={profile.comment_interpretations ?? []}
+                            canManage={canManage}
+                            busy={busy}
+                            onCorrect={handleCorrectComment}
                         />
 
                         <MoodboardMasonry
@@ -387,6 +448,8 @@ export default function ProjectsProfile({
                     onSaveOverride={handleSaveOverride}
                     onResetOverride={handleResetOverride}
                     onPreviewEvidence={openEvidencePreview}
+                    onMarkClaim={handleMarkClaim}
+                    onRefineTargeted={(chip) => handleRefine([chip.attribute], true)}
                 />
 
                 <ScreenshotFlyout

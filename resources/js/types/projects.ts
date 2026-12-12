@@ -14,6 +14,10 @@ export interface SessionSummary {
     seed: number | null;
     round: number;
     swipes_count: number;
+    non_skip_swipes?: number;
+    min_swipes?: number;
+    can_conclude?: boolean;
+    stop_reason?: string | null;
     convergence: {
         confidence?: number;
         settled_share?: number;

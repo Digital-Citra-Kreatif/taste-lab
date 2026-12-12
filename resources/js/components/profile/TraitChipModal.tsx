@@ -3,7 +3,7 @@ import { Link } from '@inertiajs/react';
 import { adminUrl } from '@imajiner/admin-sdk';
 import { Badge, Button, Label } from '@imajiner/admin-sdk/ui';
 import { ExternalLink, RotateCcw, X } from 'lucide-react';
-import type { EvidenceDesign, TraitChip, TraitDirection } from '@/types/profile.ts';
+import type { ClaimReviewKind, EvidenceDesign, TraitChip, TraitDirection } from '@/types/profile.ts';
 
 interface TraitChipModalProps {
     chip: TraitChip | null;
@@ -13,7 +13,15 @@ interface TraitChipModalProps {
     onSaveOverride: (feature: string, direction: TraitDirection, strength?: number) => void;
     onResetOverride: (feature: string) => void;
     onPreviewEvidence: (design: EvidenceDesign) => void;
+    onMarkClaim?: (chip: TraitChip, review: ClaimReviewKind) => void;
+    onRefineTargeted?: (chip: TraitChip) => void;
 }
+
+const CLAIM_REVIEWS: Array<{ value: ClaimReviewKind; label: string }> = [
+    { value: 'wrong', label: 'Wrong' },
+    { value: 'depends', label: 'Depends on context' },
+    { value: 'doesnt_matter', label: "Doesn't matter" },
+];
 
 export function TraitChipModal({
     chip,
@@ -23,6 +31,8 @@ export function TraitChipModal({
     onSaveOverride,
     onResetOverride,
     onPreviewEvidence,
+    onMarkClaim,
+    onRefineTargeted,
 }: TraitChipModalProps) {
     const [direction, setDirection] = useState<TraitDirection>('like');
     const [selectedFeature, setSelectedFeature] = useState<string>('');
@@ -106,6 +116,83 @@ export function TraitChipModal({
                         <div className="taste:rounded-md taste:border taste:border-border taste:bg-muted/30 taste:p-3">
                             <p className="taste:text-xs taste:font-medium taste:text-muted-foreground">Reasoning</p>
                             <p className="taste:mt-1 taste:text-sm taste:text-foreground">{chip.why}</p>
+                        </div>
+                    )}
+
+                    {(chip.supporting_design || chip.contradicting_design) && (
+                        <div className="taste:grid taste:grid-cols-1 taste:gap-2 taste:sm:grid-cols-2" data-testid="claim-evidence-pair">
+                            {chip.supporting_design && (
+                                <button
+                                    type="button"
+                                    onClick={() => onPreviewEvidence(chip.supporting_design!)}
+                                    className="taste:rounded-md taste:border taste:border-emerald-600/30 taste:bg-emerald-50/60 taste:p-2.5 taste:text-left dark:taste:bg-emerald-950/30"
+                                >
+                                    <span className="taste:text-[11px] taste:font-medium taste:text-emerald-800 dark:taste:text-emerald-200">
+                                        Supporting example
+                                    </span>
+                                    <span className="taste:mt-0.5 taste:block taste:truncate taste:text-sm taste:font-medium taste:text-foreground">
+                                        {chip.supporting_design.site_name}
+                                    </span>
+                                    <span className="taste:text-xs taste:text-muted-foreground">
+                                        You {chip.supporting_design.verdict.replace('_', ' ')} this design
+                                    </span>
+                                </button>
+                            )}
+                            {chip.contradicting_design && (
+                                <button
+                                    type="button"
+                                    onClick={() => onPreviewEvidence(chip.contradicting_design!)}
+                                    className="taste:rounded-md taste:border taste:border-rose-600/30 taste:bg-rose-50/60 taste:p-2.5 taste:text-left dark:taste:bg-rose-950/30"
+                                >
+                                    <span className="taste:text-[11px] taste:font-medium taste:text-rose-800 dark:taste:text-rose-200">
+                                        Contradicting example
+                                    </span>
+                                    <span className="taste:mt-0.5 taste:block taste:truncate taste:text-sm taste:font-medium taste:text-foreground">
+                                        {chip.contradicting_design.site_name}
+                                    </span>
+                                    <span className="taste:text-xs taste:text-muted-foreground">
+                                        You {chip.contradicting_design.verdict.replace('_', ' ')} this design
+                                    </span>
+                                </button>
+                            )}
+                        </div>
+                    )}
+
+                    {canManage && onMarkClaim && (
+                        <div className="taste:rounded-md taste:border taste:border-border taste:p-3" data-testid="claim-review">
+                            <div className="taste:flex taste:items-center taste:justify-between taste:gap-2">
+                                <p className="taste:text-xs taste:font-medium taste:text-muted-foreground">
+                                    Is this claim right?
+                                </p>
+                                {chip.claim_review && <Badge variant="warning">Marked: {chip.claim_review}</Badge>}
+                            </div>
+                            <div className="taste:mt-2 taste:flex taste:flex-wrap taste:gap-1.5">
+                                {CLAIM_REVIEWS.map((review) => (
+                                    <Button
+                                        key={review.value}
+                                        type="button"
+                                        size="sm"
+                                        variant={chip.claim_review === review.value ? 'default' : 'outline'}
+                                        disabled={busy}
+                                        onClick={() => onMarkClaim(chip, review.value)}
+                                        data-testid={`claim-review-${review.value}`}
+                                    >
+                                        {review.label}
+                                    </Button>
+                                ))}
+                                {onRefineTargeted && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={busy}
+                                        onClick={() => onRefineTargeted(chip)}
+                                        data-testid="claim-targeted-round"
+                                    >
+                                        Show contrasting cards
+                                    </Button>
+                                )}
+                            </div>
                         </div>
                     )}
 

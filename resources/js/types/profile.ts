@@ -59,8 +59,30 @@ export interface TraitChip {
     overridden: boolean;
     override_direction: TraitDirection | null;
     why: string | null;
+    claim_review?: 'wrong' | 'depends' | 'doesnt_matter' | string | null;
+    supporting_design?: EvidenceDesign | null;
+    contradicting_design?: EvidenceDesign | null;
     evidence_designs: EvidenceDesign[];
     options: TraitOption[];
+}
+
+export type ClaimReviewKind = 'wrong' | 'depends' | 'doesnt_matter';
+
+export interface CommentInterpretationGroup {
+    group: string;
+    choice: string | null;
+    applied_direction: string | null;
+    probabilities: Record<string, number>;
+    corrected?: boolean;
+}
+
+export interface CommentInterpretation {
+    swipe_id: string;
+    design_id: string | null;
+    design_label: string | null;
+    comment: string;
+    actionable: boolean;
+    groups: CommentInterpretationGroup[];
 }
 
 export interface UnclearItem {
@@ -189,6 +211,10 @@ export interface ProfileBoardData {
         dislike: TraitChip[];
     };
     unclear: UnclearItem[];
+    evidence_revision?: number | null;
+    session_evidence_revision?: number;
+    draft_stale?: boolean;
+    comment_interpretations?: CommentInterpretation[];
     moodboard: {
         liked: MoodboardCard[];
         excluded: MoodboardCard[];
@@ -207,5 +233,6 @@ export interface ProfileBoardProps {
     swipeUrl: string;
     activeSessionStatus: string | null;
     diffAgainstConfirmed: ProfileDiff | null;
+    diffAgainstPrevious?: ProfileDiff | null;
     profile: ProfileBoardData | null;
 }
