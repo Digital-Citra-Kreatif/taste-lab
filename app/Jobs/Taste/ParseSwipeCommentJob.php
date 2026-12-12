@@ -6,21 +6,23 @@ namespace App\Jobs\Taste;
 
 use App\Enums\Taste\AttributeKind;
 use App\Enums\Taste\AttributeSource;
+use App\Enums\Taste\ProfileStatus;
 use App\Enums\Taste\SessionStatus;
 use App\Models\Taste\Design;
 use App\Models\Taste\DesignAttribute;
 use App\Models\Taste\EvaluationSession;
+use App\Models\Taste\Profile;
 use App\Models\Taste\Swipe;
 use App\Models\Taste\TaxonomyAttribute;
 use App\Services\Taste\EvaluateService;
-use App\Services\Taste\Evaluation\ConvergenceFormatter;
-use App\Services\Taste\Evaluation\DesignItemLoader;
 use App\Services\Taste\Evaluation\EngineSettingsFactory;
 use App\Services\Taste\Evaluation\FeatureSpaceBuilder;
-use App\Services\Taste\Evaluation\PosteriorCodec;
+use App\Services\Taste\Profile\ProfileReviewService;
+use App\Services\Taste\Profile\ProfileWriterService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use TasteLab\Ai\Budgets\BudgetGuard;
@@ -29,9 +31,6 @@ use TasteLab\Ai\Jobs\Middleware\EnforceAiBudget;
 use TasteLab\Ai\Models\AiCall;
 use TasteLab\Decisions\Facades\Decisions;
 use TasteLab\Decisions\Requests\DecisionRequestBuilder;
-use TasteLab\PreferenceEngine\Convergence\Convergence;
-use TasteLab\PreferenceEngine\Convergence\SwipeRecord;
-use TasteLab\PreferenceEngine\Model\PreferenceModel;
 
 /**
  * Parses a swipe's free-text comment via DecisionsRunner into per-group preference signals
@@ -64,7 +63,8 @@ final class ParseSwipeCommentJob implements ShouldQueue
         EvaluateService $evaluate,
         EngineSettingsFactory $settingsFactory,
         FeatureSpaceBuilder $featureSpaces,
-        DesignItemLoader $loader,
+        ProfileWriterService $writer,
+        ProfileReviewService $review,
     ): void {
         $swipe = Swipe::query()
             ->with(['session', 'design.currentCapture', 'design.attributes'])
@@ -178,13 +178,11 @@ final class ParseSwipeCommentJob implements ShouldQueue
 
         DB::transaction(function () use (
             $swipe,
-            $design,
             $parsedSignals,
             $hasAppliedUpdates,
             $evaluate,
-            $settingsFactory,
-            $featureSpaces,
-            $loader,
+            $writer,
+            $review,
         ): void {
             $lockedSwipe = Swipe::query()->whereKey($swipe->id)->lockForUpdate()->first();
             $lockedSession = EvaluationSession::query()->whereKey($swipe->session_id)->lockForUpdate()->first();
@@ -204,75 +202,95 @@ final class ParseSwipeCommentJob implements ShouldQueue
                 return;
             }
 
-            $space = $featureSpaces->build($lockedSession->taxonomy_version);
-            $settings = $settingsFactory->fromSession($lockedSession);
+            $wasConcluded = $lockedSession->status === SessionStatus::Concluded;
             $flags = is_array($lockedSession->flags) ? $lockedSession->flags : [];
             $reopenedAtSwipes = isset($flags['reopened_at_swipes']) ? (int) $flags['reopened_at_swipes'] : null;
 
-            $activeSwipes = Swipe::query()
-                ->where('session_id', $lockedSession->id)
-                ->notUndone()
-                ->orderBy('round')
-                ->orderBy('position')
-                ->orderBy('id')
-                ->get();
+            // Version the evidence: any draft written before this signal
+            // landed is now behind the session revision.
+            $lockedSession->evidence_revision = (int) ($lockedSession->evidence_revision ?? 0) + 1;
+            $lockedSession->save();
 
-            // If a round-end or conclusion refit has already occurred since this swipe was recorded,
-            // rebuild via replay so the refitted posterior incorporates the newly parsed comment signals.
-            if ($lockedSession->round > $lockedSwipe->round || $lockedSession->status === SessionStatus::Concluded) {
-                $evaluate->replay($lockedSession, persist: true);
-                $lockedSession->refresh();
+            // Always rebuild deterministically from snapshots rather than
+            // applying onto whatever posterior happens to be current:
+            // a round-end or conclusion refit may already have occurred
+            // since this swipe, and replay incorporates the signal at
+            // its correct sequence position either way.
+            $evaluate->replay($lockedSession, persist: true);
+            $lockedSession->refresh();
 
-                $convergence = is_array($lockedSession->convergence) ? $lockedSession->convergence : [];
-                $shouldConclude = (bool) ($convergence['converged'] ?? false) || (bool) ($convergence['capped'] ?? false);
-
-                if ($lockedSession->status === SessionStatus::Running && $reopenedAtSwipes === null && $shouldConclude) {
-                    $evaluate->refitAndConclude($lockedSession, $space, $settings, $activeSwipes);
-                }
+            if ($wasConcluded) {
+                $this->rebuildDraftAfterComment($lockedSession, $writer, $review);
 
                 return;
             }
 
-            $posterior = PosteriorCodec::decode($lockedSession->posterior, $space, $settings);
-            $item = $loader->loadOne($design, $space, $settings, $lockedSession->taxonomy_version);
-            $model = new PreferenceModel($settings);
+            $convergence = is_array($lockedSession->convergence) ? $lockedSession->convergence : [];
+            $shouldConclude = (bool) ($convergence['converged'] ?? false) || (bool) ($convergence['capped'] ?? false);
 
-            $updatedPosterior = $evaluate->applyParsedCommentSignals(
-                $model,
-                $posterior,
-                $item->features(),
-                $space,
-                $parsedSignals,
-                $settings,
-            );
-
-            $records = [];
-            foreach ($activeSwipes as $activeSwipe) {
-                $records[] = new SwipeRecord(
-                    EvaluateService::toEngineVerdict($activeSwipe->verdict),
-                    $activeSwipe->predicted_p ?? 0.5,
-                    $activeSwipe->round,
-                );
-            }
-
-            $previousMeter = isset($lockedSession->convergence['meter']) && is_numeric($lockedSession->convergence['meter'])
-                ? (float) $lockedSession->convergence['meter']
-                : null;
-
-            $report = (new Convergence($settings))->assess($updatedPosterior, $space, $records, $previousMeter);
-
-            $lockedSession->feature_space_hash = $space->hash();
-            $lockedSession->posterior = $updatedPosterior->toArray();
-            $lockedSession->convergence = ConvergenceFormatter::toArray($report);
-
-            $flags['mixed_taste'] = $report->mixedTaste;
-            $lockedSession->flags = $flags;
-            $lockedSession->save();
-
-            if ($reopenedAtSwipes === null && $report->shouldConclude()) {
-                $evaluate->refitAndConclude($lockedSession, $space, $settings, $activeSwipes);
+            if ($lockedSession->status === SessionStatus::Running && $reopenedAtSwipes === null && $shouldConclude) {
+                $activeSwipes = EvaluateService::orderedEvidenceQuery($lockedSession->id)
+                    ->notUndone()
+                    ->get();
+                $evaluate->refitAndConclude($lockedSession, null, null, $activeSwipes);
             }
         });
+    }
+
+    /**
+     * A late comment landed after conclusion: bring the draft profile
+     * back in line with the session evidence revision.
+     *
+     * - Draft without edits: full writer regeneration.
+     * - Draft with edited narrative: sync export/weights only, keeping
+     *   the user's narrative and overrides intact.
+     * - Confirmed/superseded profile: never touched — branch a draft
+     *   copy-on-write and sync the branch instead.
+     * On any rebuild failure the draft stays visibly stale
+     * (draft_stale) for the review board rather than silently wrong.
+     */
+    private function rebuildDraftAfterComment(
+        EvaluationSession $session,
+        ProfileWriterService $writer,
+        ProfileReviewService $review,
+    ): void {
+        $latest = Profile::query()
+            ->where('project_id', $session->project_id)
+            ->where('session_id', $session->id)
+            ->orderByDesc('version')
+            ->first();
+
+        if ($latest === null) {
+            return;
+        }
+
+        $currentRevision = (int) ($session->fresh()->evidence_revision ?? 0);
+
+        if ($latest->evidence_revision === $currentRevision && ! $latest->draft_stale) {
+            return;
+        }
+
+        try {
+            if ($latest->status === ProfileStatus::Draft) {
+                if ($latest->narrative_edited) {
+                    $writer->syncEffectiveState($latest);
+                } else {
+                    $writer->regenerateForProfile($latest, replaceNarrative: true);
+                }
+            } else {
+                $draft = $review->ensureEditableDraft($latest);
+                $writer->syncEffectiveState($draft);
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('Late comment rebuild failed; draft left stale.', [
+                'session_id' => $session->id,
+                'profile_id' => $latest->id,
+                'error' => $exception->getMessage(),
+            ]);
+
+            $latest->draft_stale = true;
+            $latest->save();
+        }
     }
 
     /**

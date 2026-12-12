@@ -12,7 +12,7 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Tags a direction screenshot and folds the user's like/dislike into the
- * active session's posterior as a generation-round swipe (SPEC §10.4).
+ * originating session's posterior as a generation-kind observation (SPEC §10.4).
  */
 final class RecordGenerationFeedbackJob implements ShouldQueue
 {

@@ -7,6 +7,7 @@ namespace App\Services\Taste\Profile;
 use App\Enums\Taste\ProfileStatus;
 use App\Models\Taste\EvaluationSession;
 use App\Models\Taste\Profile;
+use App\Models\Taste\Swipe;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\JsonSchema\Types\Type;
@@ -45,7 +46,9 @@ final readonly class ProfileWriterService
         $pinnedIds = is_array($previousForSession?->pinned_design_ids) ? $previousForSession->pinned_design_ids : [];
         $excludedIds = is_array($previousForSession?->excluded_design_ids) ? $previousForSession->excluded_design_ids : [];
         $notes = $previousForSession?->notes;
+        $claimReviews = is_array($previousForSession?->claim_reviews) ? $previousForSession->claim_reviews : [];
 
+        $revisionAtAssemble = (int) ($session->evidence_revision ?? 0);
         $input = $this->assembler->assemble($session, $overrides, $pinnedIds, $excludedIds);
 
         $profileId = (string) Str::ulid();
@@ -54,7 +57,14 @@ final readonly class ProfileWriterService
 
         $groundedOutput = $this->callWriterModel($input, $placeholder);
 
-        return DB::transaction(function () use ($profileId, $session, $input, $overrides, $pinnedIds, $excludedIds, $notes, $groundedOutput): Profile {
+        // Version the evidence this draft was built from. If a comment
+        // landed (or is still pending parse) while the writer ran, the
+        // draft is visibly stale instead of silently missing it; the
+        // comment job rebuilds it once parsing reconciles.
+        $freshRevision = (int) (EvaluationSession::query()->whereKey($session->id)->value('evidence_revision') ?? $revisionAtAssemble);
+        $draftStale = $freshRevision !== $revisionAtAssemble || $this->pendingCommentCount($session->id) > 0;
+
+        return DB::transaction(function () use ($profileId, $session, $input, $overrides, $pinnedIds, $excludedIds, $notes, $claimReviews, $groundedOutput, $draftStale, $revisionAtAssemble): Profile {
             $nextVersion = ((int) Profile::query()
                 ->where('project_id', $session->project_id)
                 ->lockForUpdate()
@@ -73,12 +83,23 @@ final readonly class ProfileWriterService
                 'narrative_edited' => false,
                 'overrides' => $overrides,
                 'effective_weights' => $input->effectiveProfile->effectiveWeights,
+                'evidence_revision' => $revisionAtAssemble,
+                'draft_stale' => $draftStale,
+                'claim_reviews' => $claimReviews,
                 'pinned_design_ids' => $pinnedIds,
                 'excluded_design_ids' => $excludedIds,
                 'notes' => $notes,
             ]);
             $profile->id = $profileId;
             $profile->save();
+
+            $freshSession = EvaluationSession::query()->whereKey($session->id)->first();
+            if ($freshSession !== null) {
+                $sessionFlags = is_array($freshSession->flags) ? $freshSession->flags : [];
+                $sessionFlags['first_draft_at'] ??= $profile->created_at?->toIso8601String() ?? now()->toIso8601String();
+                $freshSession->flags = $sessionFlags;
+                $freshSession->save();
+            }
 
             return $profile;
         });
@@ -109,6 +130,9 @@ final readonly class ProfileWriterService
             $profile->narrative_edited = false;
         }
 
+        $profile->evidence_revision = (int) ($session->fresh()->evidence_revision ?? $profile->evidence_revision ?? 0);
+        $profile->draft_stale = $this->pendingCommentCount($session->id) > 0;
+
         $profile->save();
 
         return $profile;
@@ -130,9 +154,27 @@ final readonly class ProfileWriterService
 
         $profile->export = $input->profileData->toArray();
         $profile->effective_weights = $input->effectiveProfile->effectiveWeights;
+        $profile->evidence_revision = (int) ($session->evidence_revision ?? 0);
+        $profile->draft_stale = $this->pendingCommentCount($session->id) > 0;
         $profile->save();
 
         return $profile;
+    }
+
+    /**
+     * Comments recorded but not yet parsed: a draft written while any
+     * of these are pending may be missing profile evidence.
+     */
+    public function pendingCommentCount(string $sessionId): int
+    {
+        return Swipe::query()
+            ->where('session_id', $sessionId)
+            ->swipeKind()
+            ->notUndone()
+            ->whereNotNull('comment')
+            ->where('comment', '!=', '')
+            ->whereNull('parsed_signals')
+            ->count();
     }
 
     /**

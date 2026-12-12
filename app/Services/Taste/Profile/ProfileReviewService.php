@@ -11,6 +11,7 @@ use App\Exceptions\Taste\InvalidLifecycleTransitionException;
 use App\Models\Taste\EvaluationSession;
 use App\Models\Taste\Profile;
 use App\Models\Taste\Project;
+use App\Models\Taste\Swipe;
 use App\Models\User;
 use App\Services\Taste\EvaluateService;
 use App\Services\Taste\Evaluation\FeatureSpaceBuilder;
@@ -71,6 +72,9 @@ final readonly class ProfileReviewService
                 'narrative_edited' => $locked->narrative_edited,
                 'overrides' => $locked->overrides ?? [],
                 'effective_weights' => $locked->effective_weights ?? [],
+                'evidence_revision' => $locked->evidence_revision,
+                'draft_stale' => $locked->draft_stale,
+                'claim_reviews' => $locked->claim_reviews,
                 'pinned_design_ids' => $locked->pinned_design_ids ?? [],
                 'excluded_design_ids' => $locked->excluded_design_ids ?? [],
                 'notes' => $locked->notes,
@@ -144,6 +148,140 @@ final readonly class ProfileReviewService
                 'feature' => $feature,
                 'direction' => $direction->value,
                 'strength' => $resolvedStrength,
+            ],
+        );
+
+        return $synced->fresh() ?? $synced;
+    }
+
+    /**
+     * Draft-at-30 claim review: mark a provisional claim wrong, dependent
+     * on context, or not mattering. `wrong` flips the claim via an
+     * override, `doesnt_matter` neutralizes it, `depends` records the
+     * annotation only. Confirmed profiles are branched copy-on-write,
+     * never mutated.
+     */
+    public function markClaim(Profile $profile, string $feature, string $review, ?User $actor = null): Profile
+    {
+        if (! in_array($review, ['wrong', 'depends', 'doesnt_matter'], true)) {
+            throw new InvalidArgumentException("Unsupported claim review [{$review}].");
+        }
+
+        $session = $profile->session()->firstOrFail();
+        $space = $this->featureSpaces->build($session->taxonomy_version);
+        if ($space->indexOf($feature) === null) {
+            throw new InvalidArgumentException("Unknown feature [{$feature}].");
+        }
+
+        $target = $this->ensureEditableDraft($profile, $actor);
+
+        $claims = is_array($target->claim_reviews) ? $target->claim_reviews : [];
+        $claims[$feature] = [
+            'review' => $review,
+            'by' => $actor?->id,
+            'at' => now()->toIso8601String(),
+        ];
+        $target->claim_reviews = $claims;
+        $target->save();
+
+        $weights = is_array($target->effective_weights) ? $target->effective_weights : [];
+        $mean = is_numeric($weights[$feature] ?? null) ? (float) $weights[$feature] : 0.0;
+        $currentDirection = $mean > 0.05 ? OverrideDirection::Like : ($mean < -0.05 ? OverrideDirection::Dislike : OverrideDirection::Neutral);
+
+        $overrideDirection = match (true) {
+            $review === 'doesnt_matter' => OverrideDirection::Neutral,
+            $review === 'wrong' && $currentDirection === OverrideDirection::Like => OverrideDirection::Dislike,
+            $review === 'wrong' && $currentDirection === OverrideDirection::Dislike => OverrideDirection::Like,
+            default => null,
+        };
+
+        if ($overrideDirection !== null) {
+            $target = $this->upsertOverride($target, $feature, $overrideDirection, 1.0, $actor);
+            // upsertOverride synced a copy loaded before claim_reviews
+            // was saved in this call path; re-stamp the review.
+            $fresh = $target->fresh() ?? $target;
+            $freshClaims = is_array($fresh->claim_reviews) ? $fresh->claim_reviews : [];
+            $freshClaims[$feature] = $claims[$feature];
+            $fresh->claim_reviews = $freshClaims;
+            $fresh->save();
+
+            return $fresh;
+        }
+
+        $synced = $this->writer->syncEffectiveState($target);
+        $syncedClaims = is_array($synced->claim_reviews) ? $synced->claim_reviews : [];
+        $syncedClaims[$feature] = $claims[$feature];
+        $synced->claim_reviews = $syncedClaims;
+        $synced->save();
+
+        return $synced->fresh() ?? $synced;
+    }
+
+    /**
+     * Correct Jev's interpretation of one swipe comment group. The
+     * original applied direction is preserved; the session evidence is
+     * rebuilt from snapshots and the (branched-if-needed) draft synced.
+     * Confirmed profiles and their edits are never overwritten.
+     */
+    public function correctCommentInterpretation(
+        Profile $profile,
+        string $swipeId,
+        string $group,
+        ?string $direction,
+        ?User $actor = null,
+    ): Profile {
+        if ($direction !== null && ! in_array($direction, ['like', 'dislike'], true)) {
+            throw new InvalidArgumentException("Unsupported comment direction [{$direction}].");
+        }
+
+        $session = $profile->session()->firstOrFail();
+
+        $swipe = Swipe::query()
+            ->where('session_id', $session->id)
+            ->whereKey($swipeId)
+            ->firstOrFail();
+
+        $signals = is_array($swipe->parsed_signals) ? $swipe->parsed_signals : null;
+        $groups = is_array($signals['groups'] ?? null) ? $signals['groups'] : [];
+        if ($signals === null || ! is_array($groups[$group] ?? null)) {
+            throw new InvalidArgumentException("No parsed interpretation for group [{$group}] on this swipe.");
+        }
+
+        $entry = $groups[$group];
+        $entry['original_applied_direction'] ??= $entry['applied_direction'] ?? null;
+        $entry['applied_direction'] = $direction;
+        $entry['corrected_by'] = $actor?->id;
+        $entry['corrected_at'] = now()->toIso8601String();
+        $groups[$group] = $entry;
+        $signals['groups'] = $groups;
+        if ($direction !== null) {
+            $signals['actionable'] = true;
+        }
+        $swipe->parsed_signals = $signals;
+        $swipe->save();
+
+        DB::transaction(function () use ($session): void {
+            $locked = EvaluationSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
+            $locked->evidence_revision = (int) ($locked->evidence_revision ?? 0) + 1;
+            $locked->save();
+        });
+
+        $this->evaluate->replay($session->fresh() ?? $session, persist: true);
+
+        $target = $this->ensureEditableDraft($profile, $actor);
+        $synced = $this->writer->syncEffectiveState($target);
+
+        $this->activity->record(
+            'corrected comment interpretation',
+            'taste_project',
+            $profile->project()->firstOrFail(),
+            $profile->project()->firstOrFail()->name,
+            [
+                'note' => "Corrected {$group} interpretation on swipe {$swipeId} → ".($direction ?? 'none'),
+                'profile_id' => $synced->id,
+                'swipe_id' => $swipeId,
+                'group' => $group,
+                'direction' => $direction,
             ],
         );
 
@@ -319,6 +457,7 @@ final readonly class ProfileReviewService
         Profile $profile,
         array $requestedFocus = [],
         ?User $actor = null,
+        ?int $roundSize = null,
     ): EvaluationSession {
         $project = $profile->project()->firstOrFail();
         $session = $profile->session()->firstOrFail();
@@ -332,7 +471,7 @@ final readonly class ProfileReviewService
         }
 
         $focus = $this->resolveRefineFocus($profile, $requestedFocus);
-        $reopened = $this->evaluate->keepGoing($session, $actor, $focus);
+        $reopened = $this->evaluate->keepGoing($session, $actor, $focus, $roundSize);
 
         $this->activity->record(
             'refined evaluation from profile',
