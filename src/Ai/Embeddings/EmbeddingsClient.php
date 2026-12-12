@@ -10,6 +10,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use TasteLab\Ai\Budgets\BudgetGuard;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Ai\Exceptions\EmbeddingsException;
 use TasteLab\Ai\Logging\AiCallLogger;
 use Throwable;
@@ -100,6 +101,13 @@ class EmbeddingsClient
         ?string $scope,
         ?int $timeout,
     ): EmbeddingResult {
+        // Ember-only mode: Meta has no embedding model. Fail fast with a
+        // *deferred* signal (no HTTP call, no budget spend) so callers can
+        // skip gracefully instead of burning time on OpenRouter 402s.
+        if (AiProfile::isEmberOnly()) {
+            throw new EmbeddingsException(AiProfile::deferredEmbeddingsMessage());
+        }
+
         $this->budgets->assertWithinBudget($scope ?? $task, $projectId);
 
         $provider = (string) config('taste.embeddings.provider', 'openrouter');

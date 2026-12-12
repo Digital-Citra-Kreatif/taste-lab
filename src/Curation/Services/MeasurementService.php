@@ -13,6 +13,7 @@ use DOMDocument;
 use DOMXPath;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Ai\Decisions\DecisionsRunner;
 use TasteLab\Ai\Exceptions\BudgetExceededException;
 use TasteLab\Ai\Models\AiCall;
@@ -84,6 +85,7 @@ final class MeasurementService
         $motion = $this->detectMotionLibraries($rawHtml);
 
         $measured = [
+            'perceptual_hash' => self::perceptualHash($sample['pixels'], $sample['width'], $sample['height']),
             'm_palette_size' => $paletteSize,
             'm_lightness' => round($meanLightness, 4),
             'm_saturation' => round($meanSaturation, 4),
@@ -139,6 +141,191 @@ final class MeasurementService
         }
 
         return $capture;
+    }
+
+    /**
+     * Compact human/model-readable summary of a capture's measured facts.
+     * Used as the text-only input in ember-only mode (Meta Ember vision on
+     * real screenshots times out; see AiProfile) and wherever a textual
+     * description of the capture is needed without attaching images.
+     */
+    public static function factsSummary(DesignCapture $capture): string
+    {
+        $measured = is_array($capture->measured) ? $capture->measured : [];
+        $lines = ['Measured facts (from pixels, HTML and CSS; no screenshot attached):'];
+
+        $title = is_array($capture->firecrawl_meta) ? ($capture->firecrawl_meta['title'] ?? null) : null;
+        if (is_string($title) && trim($title) !== '') {
+            $lines[] = '- Page title: '.trim($title);
+        }
+
+        $palette = is_array($measured['palette'] ?? null) ? $measured['palette'] : [];
+        if ($palette !== []) {
+            $swatches = [];
+            foreach (array_slice($palette, 0, 6) as $swatch) {
+                if (is_array($swatch) && is_string($swatch['hex'] ?? null)) {
+                    $share = is_numeric($swatch['share'] ?? null) ? (int) round(((float) $swatch['share']) * 100) : 0;
+                    $swatches[] = $swatch['hex'].' ('.$share.'%)';
+                }
+            }
+            if ($swatches !== []) {
+                $lines[] = '- Dominant palette: '.implode(', ', $swatches);
+            }
+        }
+
+        $colorFacts = [];
+        foreach ([
+            'mean lightness' => $measured['m_lightness'] ?? null,
+            'mean saturation' => $measured['m_saturation'] ?? null,
+            'contrast ratio' => $measured['m_contrast_ratio'] ?? null,
+            'palette size' => $measured['m_palette_size'] ?? null,
+        ] as $label => $value) {
+            if (is_numeric($value)) {
+                $colorFacts[] = "{$label} ".(is_float($value) ? rtrim(rtrim(number_format($value, 4, '.', ''), '0'), '.') : (string) $value);
+            }
+        }
+        if ($colorFacts !== []) {
+            $lines[] = '- Colour: '.implode(', ', $colorFacts);
+        }
+
+        $fonts = is_array($measured['fonts'] ?? null) ? $measured['fonts'] : [];
+        if ($fonts !== []) {
+            $labels = [];
+            foreach ($fonts as $font) {
+                if (is_array($font) && is_string($font['name'] ?? null)) {
+                    $labels[] = $font['name'].(! empty($font['category']) && $font['category'] !== 'unknown' ? ' ('.$font['category'].')' : '');
+                }
+            }
+            if ($labels !== []) {
+                $lines[] = '- Fonts: '.implode(', ', $labels);
+            }
+        }
+
+        $typeFacts = [];
+        foreach ([
+            'serif share' => $measured['m_serif_share'] ?? null,
+            'heading/body type ratio' => $measured['m_type_ratio'] ?? null,
+        ] as $label => $value) {
+            if (is_numeric($value)) {
+                $typeFacts[] = "{$label} ".rtrim(rtrim(number_format((float) $value, 4, '.', ''), '0'), '.');
+            }
+        }
+        if ($typeFacts !== []) {
+            $lines[] = '- Typography: '.implode(', ', $typeFacts);
+        }
+
+        $structureFacts = [];
+        foreach ([
+            'page length px' => $measured['m_page_length'] ?? null,
+            'sections' => $measured['m_section_count'] ?? null,
+            'image share' => $measured['m_image_share'] ?? null,
+        ] as $label => $value) {
+            if (is_numeric($value)) {
+                $structureFacts[] = "{$label} ".(is_int($value) ? (string) $value : rtrim(rtrim(number_format((float) $value, 4, '.', ''), '0'), '.'));
+            }
+        }
+        if ($structureFacts !== []) {
+            $lines[] = '- Structure: '.implode(', ', $structureFacts);
+        }
+
+        $motion = is_array($measured['motion_libs'] ?? null) ? ($measured['motion_libs']['libs'] ?? null) : null;
+        if (is_array($motion) && $motion !== []) {
+            $lines[] = '- Motion libraries: '.implode(', ', array_map(static fn (mixed $lib): string => is_string($lib) ? $lib : '', $motion));
+        }
+
+        $brandColors = is_array($measured['branding_colors'] ?? null) ? $measured['branding_colors'] : [];
+        if ($brandColors !== []) {
+            $values = [];
+            foreach (array_slice($brandColors, 0, 8) as $color) {
+                if (is_string($color)) {
+                    $values[] = $color;
+                } elseif (is_array($color) && is_string($color['value'] ?? null)) {
+                    $values[] = $color['value'];
+                }
+            }
+            if ($values !== []) {
+                $lines[] = '- Brand colours (from site CSS/branding data): '.implode(', ', $values);
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * 64-bit average perceptual hash (8x8 luminance blocks vs overall mean),
+     * hex-encoded. Used for embedding-free dedupe in ember-only mode.
+     *
+     * @param  list<array{int, int, int}>  $pixels
+     */
+    public static function perceptualHash(array $pixels, int $width, int $height): string
+    {
+        if ($pixels === [] || $width <= 0 || $height <= 0) {
+            return str_repeat('0', 16);
+        }
+
+        $blocksX = 8;
+        $blocksY = 8;
+        $blockMeans = [];
+
+        for ($by = 0; $by < $blocksY; $by++) {
+            for ($bx = 0; $bx < $blocksX; $bx++) {
+                $x0 = intdiv($bx * $width, $blocksX);
+                $x1 = max($x0 + 1, intdiv(($bx + 1) * $width, $blocksX));
+                $y0 = intdiv($by * $height, $blocksY);
+                $y1 = max($y0 + 1, intdiv(($by + 1) * $height, $blocksY));
+
+                $sum = 0.0;
+                $count = 0;
+                for ($y = $y0; $y < min($y1, $height); $y++) {
+                    for ($x = $x0; $x < min($x1, $width); $x++) {
+                        $p = $pixels[$y * $width + $x] ?? null;
+                        if ($p === null) {
+                            continue;
+                        }
+                        $sum += (299 * $p[0] + 587 * $p[1] + 114 * $p[2]) / 1000.0;
+                        $count++;
+                    }
+                }
+
+                $blockMeans[] = $count > 0 ? $sum / $count : 0.0;
+            }
+        }
+
+        $mean = array_sum($blockMeans) / max(1, count($blockMeans));
+        $bits = '';
+        foreach ($blockMeans as $blockMean) {
+            $bits .= $blockMean >= $mean ? '1' : '0';
+        }
+
+        $hex = '';
+        for ($i = 0; $i < 64; $i += 4) {
+            $hex .= dechex((int) bindec(substr($bits, $i, 4)));
+        }
+
+        return $hex;
+    }
+
+    /**
+     * Hamming distance between two 16-hex-char perceptual hashes (0..64),
+     * or null when either hash is malformed.
+     */
+    public static function perceptualHashDistance(string $a, string $b): ?int
+    {
+        if (strlen($a) !== 16 || strlen($b) !== 16 || ! ctype_xdigit($a) || ! ctype_xdigit($b)) {
+            return null;
+        }
+
+        $distance = 0;
+        for ($i = 0; $i < 16; $i++) {
+            $xor = hexdec($a[$i]) ^ hexdec($b[$i]);
+            for ($bit = 0; $bit < 4; $bit++) {
+                if (($xor >> $bit) & 1) {
+                    $distance++;
+                }
+            }
+        }
+
+        return $distance;
     }
 
     /**
@@ -541,7 +728,9 @@ final class MeasurementService
                 ],
             );
 
-            if ($foldImagePath !== null && is_file($foldImagePath)) {
+            // Ember-only mode is text-only (Meta vision on screenshots times
+            // out), so classify from the family name alone.
+            if (! AiProfile::isEmberOnly() && $foldImagePath !== null && is_file($foldImagePath)) {
                 $builder->imageFromPath($foldImagePath);
             }
 

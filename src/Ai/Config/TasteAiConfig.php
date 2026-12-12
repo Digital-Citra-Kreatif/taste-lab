@@ -55,34 +55,50 @@ final class TasteAiConfig
             return;
         }
 
-        foreach (['cheap', 'profile', 'create', 'image'] as $tier) {
-            $providerProp = "{$tier}_provider";
-            $modelProp = "{$tier}_model";
-            $fallbacksProp = "{$tier}_fallbacks";
+        // Ember-only mode (TASTE_AI_PROFILE=ember): DB tier/decisions/
+        // embeddings values must not silently reintroduce OpenRouter. Force
+        // every tier onto Meta Ember and ignore those DB fields until the
+        // env flag is unset; budgets/timeouts/logging below still sync.
+        if (AiProfile::isEmberOnly()) {
+            config(['taste.tiers' => AiProfile::applyEmberTiers((array) config('taste.tiers', []))]);
+            config([
+                'taste.decisions.ember_only' => true,
+                'taste.embeddings.enabled' => false,
+            ]);
+        } else {
+            foreach (['cheap', 'profile', 'create', 'image'] as $tier) {
+                $providerProp = "{$tier}_provider";
+                $modelProp = "{$tier}_model";
+                $fallbacksProp = "{$tier}_fallbacks";
 
-            if ($settings->{$providerProp} !== null) {
-                config(["taste.tiers.{$tier}.provider" => $settings->{$providerProp}]);
+                if ($settings->{$providerProp} !== null) {
+                    config(["taste.tiers.{$tier}.provider" => $settings->{$providerProp}]);
+                }
+                if ($settings->{$modelProp} !== null) {
+                    config(["taste.tiers.{$tier}.model" => $settings->{$modelProp}]);
+                }
+                if ($settings->{$fallbacksProp} !== null) {
+                    config(["taste.tiers.{$tier}.fallbacks" => TasteSettings::parseTierFallbacks($settings->{$fallbacksProp})]);
+                }
             }
-            if ($settings->{$modelProp} !== null) {
-                config(["taste.tiers.{$tier}.model" => $settings->{$modelProp}]);
+
+            if ($settings->decisions_model !== null) {
+                config(['taste.decisions.model' => $settings->decisions_model]);
             }
-            if ($settings->{$fallbacksProp} !== null) {
-                config(["taste.tiers.{$tier}.fallbacks" => TasteSettings::parseTierFallbacks($settings->{$fallbacksProp})]);
+            if ($settings->decisions_fallbacks !== null) {
+                config(['taste.decisions.fallbacks' => ListInput::items($settings->decisions_fallbacks)]);
+            }
+
+            if ($settings->embeddings_model !== null) {
+                config(['taste.embeddings.model' => $settings->embeddings_model]);
             }
         }
 
-        if ($settings->decisions_model !== null) {
-            config(['taste.decisions.model' => $settings->decisions_model]);
-        }
-        if ($settings->decisions_fallbacks !== null) {
-            config(['taste.decisions.fallbacks' => ListInput::items($settings->decisions_fallbacks)]);
-        }
+        config(['taste.decisions.ember_only' => AiProfile::isEmberOnly()]);
+        config(['taste.embeddings.enabled' => ! AiProfile::isEmberOnly()]);
+
         if ($settings->decisions_timeout_seconds !== null) {
             config(['taste.decisions.timeout_seconds' => $settings->decisions_timeout_seconds]);
-        }
-
-        if ($settings->embeddings_model !== null) {
-            config(['taste.embeddings.model' => $settings->embeddings_model]);
         }
 
         if ($settings->ai_timeout_seconds !== null) {

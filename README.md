@@ -89,6 +89,7 @@ Defaults live in `config/taste.php`, `config/database.php`, `config/filesystems.
 | `DB_CONNECTION` | `sqlite` | Default database driver (`sqlite` uses WAL mode, `IMMEDIATE` transactions, 5000 ms busy timeout) |
 | `QUEUE_CONNECTION` | `database` | Queue driver for curation, AI and Create jobs |
 | `TASTE_FAKE_AI` | `false` | Offline demo mode: bind deterministic fake Tier/Decisions/Embeddings clients (no paid calls). Local/demo only — the app refuses to boot with it in production |
+| `TASTE_AI_PROFILE` | `multi` | `ember` pins every AI stage to Meta `muse-ember-1.1` with **no OpenRouter calls** (cheap/profile/create tiers, Decisions routed straight to the Ember structured fallback flagged `uncalibrated`, embeddings deferred, image tier off). See "Ember-only mode" below |
 | `TASTE_STORAGE_DISK` | `taste` | Filesystem disk for captures and generated assets |
 | `TASTE_DISK_DRIVER` | `local` | `local` (`storage/app/taste`) or `s3` (uses `TASTE_S3_*` or `AWS_*`). **Create is local-only in v1**: it renders/packages through local filesystem paths, so Create fails fast with a clear error when the taste disk driver is not `local` — set `TASTE_DISK_DRIVER=local` to run Create |
 | `OPENROUTER_API_KEY` | — | OpenRouter API key (tiers, Decisions API, embeddings) |
@@ -160,6 +161,18 @@ php artisan taste:pipeline:rerun ai --status=processing  # Finish describe -> ta
 php artisan taste:retag                  # Re-tag affected attributes after taxonomy version bump
 php artisan taste:reembed                # Re-embed library with progress bar
 ```
+
+## Ember-only mode (`TASTE_AI_PROFILE=ember`)
+
+Set `TASTE_AI_PROFILE=ember` in `.env` to run **every AI stage on Meta `muse-ember-1.1` directly** (`meta` provider, `https://api.meta.ai/v1`) with **no OpenRouter calls at all** — useful while OpenRouter is unfunded (any OpenRouter call would return HTTP 402). Unset it (or set `multi`) to restore the configured multi-provider chains.
+
+While on:
+
+- **Tiers**: `cheap`, `profile` and `create` are a single `meta` / `muse-ember-1.1` step with no fallbacks (`ModelChain` enforces this at runtime, so DB settings and config overrides cannot reintroduce OpenRouter). Structured JSON output and vision images go through the same `TierClient` paths as the cheap tier normally does on Meta.
+- **Decisions** (tagging, quality gate, font classification, swipe-comment parsing, generation tagging, clone-check judgments): `DecisionsRunner` skips the OpenRouter Decisions API (Jev) entirely and answers via the cheap-tier Ember structured fallback, honestly flagged `uncalibrated` exactly like a Decisions failure fallback.
+- **Embeddings**: Meta offers no embedding model, so the embed stage is **deferred (skipped, not failed)** — designs still publish and enter evaluations. Similarity falls back to tag/measurement agreement, dedupe falls back to perceptual-hash matching on fold screenshots, the evaluation loader already handles missing embeddings (feature-vector clustering), and the clone check reports `skipped: no embeddings` instead of an error. `php artisan taste:reembed` refuses with a deferred message while the flag is on; unset it (OpenRouter funded) and re-run to backfill vectors for the whole library.
+- **Image tier**: stays off (Meta has no image model; `TASTE_CREATE_IMAGES_ENABLED=false`).
+- **Settings page**: shows an "Ember-only mode is in effect" banner; DB tier/Decisions/embeddings values are saved but ignored (budgets/timeouts still sync) until the env flag is unset.
 
 ## Curator Pipeline & Taxonomy Disambiguation
 

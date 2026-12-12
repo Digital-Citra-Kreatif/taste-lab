@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TasteLab\Ai\Tiers;
 
 use Laravel\Ai\Ai;
+use TasteLab\Ai\Config\AiProfile;
 
 /**
  * Resolves configured model tiers (config('taste.tiers')) and registers each
@@ -38,6 +39,26 @@ final class ModelChain
      */
     public function chain(string $tier): array
     {
+        // Ember-only mode (TASTE_AI_PROFILE=ember): text/vision tiers are a
+        // single Meta Ember step with no OpenRouter fallbacks (an unfunded
+        // OpenRouter account must never burn time on HTTP 402s), enforced at
+        // runtime so DB settings / config overrides cannot reintroduce them.
+        // The image tier resolves to nothing: Meta has no image model and
+        // generation stays off.
+        if (AiProfile::isEmberOnly()) {
+            if ($tier === 'image') {
+                return [];
+            }
+
+            if (! in_array($tier, ['cheap', 'profile', 'create'], true)) {
+                return [];
+            }
+
+            return $this->usable(AiProfile::EMBER_PROVIDER)
+                ? [['provider' => AiProfile::EMBER_PROVIDER, 'model' => AiProfile::EMBER_MODEL]]
+                : [];
+        }
+
         $config = config("taste.tiers.{$tier}");
         if (! is_array($config)) {
             return [];

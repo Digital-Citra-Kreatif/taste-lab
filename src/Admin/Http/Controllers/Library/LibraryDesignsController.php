@@ -243,6 +243,7 @@ final class LibraryDesignsController
                 'url' => $item['design']->url,
                 'status' => $item['design']->status->value,
                 'similarity' => $item['similarity'],
+                'similarity_kind' => $item['similarity_kind'],
                 'thumb_url' => DesignPresenter::captureUrl($item['design']->currentCapture?->id, 'thumb'),
                 'bg_color' => DesignPresenter::backgroundHex($item['design']->currentCapture),
             ],

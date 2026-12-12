@@ -11,6 +11,7 @@ use App\Models\Taste\DesignAttribute;
 use App\Models\Taste\DesignCapture;
 use App\Models\Taste\TaxonomyAttribute;
 use Illuminate\Support\Collection;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Ai\Decisions\DecisionsResult;
 use TasteLab\Ai\Decisions\DecisionsRunner;
 use TasteLab\Ai\Models\AiCall;
@@ -97,7 +98,7 @@ final class TaggingService
             throw new CurationException("Fold screenshot missing for design [{$design->id}] capture [{$capture->id}].");
         }
 
-        $stateText = $this->buildStateText($design, $version);
+        $stateText = $this->buildStateText($design, $capture, $version);
         $answers = [];
         $modelUsed = (string) config('taste.decisions.model', 'typesafe/jev-1.14');
 
@@ -294,7 +295,7 @@ final class TaggingService
         );
     }
 
-    private function buildStateText(Design $design, int $taxonomyVersion): string
+    private function buildStateText(Design $design, ?DesignCapture $capture, int $taxonomyVersion): string
     {
         $lines = [
             "Website above-the-fold screenshot (1440x900). Taxonomy version: v{$taxonomyVersion}.",
@@ -307,6 +308,12 @@ final class TaggingService
 
         if (is_string($design->description) && trim($design->description) !== '') {
             $lines[] = 'Full-page description: '.trim($design->description);
+        }
+
+        // Ember-only (text-only) fallback: no screenshot is attached, so carry
+        // the measured facts in the state text for the model to judge from.
+        if (AiProfile::isEmberOnly() && $capture instanceof DesignCapture) {
+            $lines[] = MeasurementService::factsSummary($capture);
         }
 
         return implode("\n\n", $lines);

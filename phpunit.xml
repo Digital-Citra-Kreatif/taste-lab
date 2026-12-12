@@ -32,6 +32,7 @@
         <env name="SESSION_DRIVER" value="array"/>
         <env name="SUNRICE_PASSWORD_UNCOMPROMISED" value="false"/>
         <env name="TASTE_FAKE_AI" value="false" force="true"/>
+        <env name="TASTE_AI_PROFILE" value="multi" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

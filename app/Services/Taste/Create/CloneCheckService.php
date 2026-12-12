@@ -10,6 +10,7 @@ use App\Models\Taste\Generation;
 use App\Support\Taste\EmbeddingVector;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Ai\Decisions\DecisionsRunner;
 use TasteLab\Ai\Embeddings\EmbeddingsClient;
 use TasteLab\Ai\Models\AiCall;
@@ -54,6 +55,19 @@ final readonly class CloneCheckService
             ? 0
             : min($decisionsNearest, $expectedReferenceComparisons);
 
+        // Ember-only mode: embeddings are deferred (Meta has no embedding
+        // model), so the clone check is skipped — reported honestly as
+        // `skipped`, never passed and never an embedding error. Export stays
+        // blocked until a reviewer records a decision, as with incomplete.
+        if (AiProfile::isEmberOnly()) {
+            return $this->skippedResult(
+                expectedReferenceComparisons: $expectedReferenceComparisons,
+                expectedLibraryComparisons: $libraryNearest,
+                expectedDecisionComparisons: $expectedDecisionComparisons,
+                embeddingModel: $embeddingModel,
+            );
+        }
+
         try {
             $result = $this->embeddings->embedImage(
                 $foldPath,
@@ -64,6 +78,15 @@ final readonly class CloneCheckService
             );
             $vector = EmbeddingVector::fromArray($result->vector)->normalized();
         } catch (\Throwable $e) {
+            if (str_contains($e->getMessage(), 'deferred')) {
+                return $this->skippedResult(
+                    expectedReferenceComparisons: $expectedReferenceComparisons,
+                    expectedLibraryComparisons: $libraryNearest,
+                    expectedDecisionComparisons: $expectedDecisionComparisons,
+                    embeddingModel: $embeddingModel,
+                );
+            }
+
             return $this->failedResult(
                 expectedReferenceComparisons: $expectedReferenceComparisons,
                 expectedLibraryComparisons: $libraryNearest,
@@ -377,6 +400,56 @@ final readonly class CloneCheckService
                     'attempted' => 0,
                     'uncalibrated' => 0,
                     'missing_design_ids' => [],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function skippedResult(
+        int $expectedReferenceComparisons,
+        int $expectedLibraryComparisons,
+        int $expectedDecisionComparisons,
+        string $embeddingModel,
+    ): array {
+        return [
+            'passed' => false,
+            'status' => 'skipped',
+            'failing_reference_id' => null,
+            'max_cosine' => null,
+            'nearest_references' => [],
+            'reference_cosines' => [],
+            'nearest_library' => [],
+            'embedding_model' => $embeddingModel,
+            'warnings' => [
+                'Skipped: no embeddings in Ember-only mode (Meta has no embedding model). Run taste:reembed after funding OpenRouter to enable clone checks.',
+            ],
+            'regenerated' => false,
+            'checked_at' => now()->toIso8601String(),
+            'expected_comparisons' => $expectedReferenceComparisons + $expectedLibraryComparisons + $expectedDecisionComparisons,
+            'completed_comparisons' => 0,
+            'checks' => [
+                'reference_embeddings' => [
+                    'expected' => $expectedReferenceComparisons,
+                    'completed' => 0,
+                    'missing_design_ids' => [],
+                    'skipped' => true,
+                ],
+                'library_nearest' => [
+                    'expected' => $expectedLibraryComparisons,
+                    'completed' => 0,
+                    'index_size' => 0,
+                    'skipped' => true,
+                ],
+                'decisions' => [
+                    'expected' => $expectedDecisionComparisons,
+                    'completed' => 0,
+                    'attempted' => 0,
+                    'uncalibrated' => 0,
+                    'missing_design_ids' => [],
+                    'skipped' => true,
                 ],
             ],
         ];

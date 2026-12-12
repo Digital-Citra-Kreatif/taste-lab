@@ -22,6 +22,13 @@ $nullableStringEnv = static function (string $key, ?string $default): ?string {
     return is_string($value) && $value !== '' ? $value : null;
 };
 
+// AI profile switch: `multi` (default) uses the configured provider chains;
+// `ember` pins every chat/vision tier to Meta muse-ember-1.1, routes Decisions
+// straight to the cheap-tier structured fallback (uncalibrated), and defers
+// embeddings (Meta has no embedding model) — see TasteLab\Ai\Config\AiProfile.
+$aiProfile = strtolower(trim((string) env('TASTE_AI_PROFILE', 'multi')));
+$emberOnly = $aiProfile === 'ember';
+
 return [
 
     /*
@@ -50,6 +57,17 @@ return [
     */
 
     'fake_ai' => (bool) env('TASTE_FAKE_AI', false),
+
+    /*
+    | AI profile: `multi` (default) or `ember` (TASTE_AI_PROFILE=ember).
+    | Ember-only mode never calls OpenRouter: cheap/profile/create tiers run
+    | on Meta muse-ember-1.1 with no fallbacks, Decisions requests go straight
+    | to the cheap-tier structured fallback (uncalibrated), embeddings are
+    | deferred (designs still publish; similarity/dedupe/clone-check degrade
+    | gracefully), and the image tier stays off. DB settings cannot override
+    | the tiers while this is on (see TasteAiConfig::sync()).
+    */
+    'ai_profile' => $aiProfile !== '' ? $aiProfile : 'multi',
 
     /*
     | Demo mode (TASTE_DEMO_MODE): the offline rehearsal runs against its
@@ -124,7 +142,15 @@ return [
     |--------------------------------------------------------------------------
     */
 
-    'tiers' => [
+    'tiers' => $emberOnly ? [
+        // Ember-only: every tier is Meta muse-ember-1.1 with no fallbacks, so
+        // a failure never burns time on OpenRouter 402s. The image tier is
+        // inert (Meta has no image model; generation stays off).
+        'cheap' => ['provider' => 'meta', 'model' => 'muse-ember-1.1', 'fallbacks' => []],
+        'profile' => ['provider' => 'meta', 'model' => 'muse-ember-1.1', 'fallbacks' => []],
+        'create' => ['provider' => 'meta', 'model' => 'muse-ember-1.1', 'fallbacks' => []],
+        'image' => ['provider' => 'meta', 'model' => 'muse-ember-1.1', 'fallbacks' => []],
+    ] : [
         'cheap' => [
             'provider' => env('TASTE_TIER_CHEAP_PROVIDER', 'meta'),
             'model' => env('TASTE_TIER_CHEAP_MODEL', 'muse-ember-1.1'),
@@ -165,6 +191,10 @@ return [
     */
 
     'decisions' => [
+        // In ember-only mode DecisionsRunner skips the Decisions API entirely
+        // and answers via the cheap-tier Ember structured fallback
+        // (uncalibrated). These model settings only apply in `multi`.
+        'ember_only' => $emberOnly,
         'model' => env('TASTE_DECISIONS_MODEL', 'typesafe/jev-1.14'),
         'fallbacks' => [
             'openai/gpt-6-luna-decisions',
@@ -177,6 +207,13 @@ return [
     ],
 
     'embeddings' => [
+        // Meta has no embedding model: in ember-only mode embeddings are
+        // deferred (skipped, not failed) and `taste:reembed` backfills once
+        // the profile returns to `multi` with OpenRouter funded.
+        'enabled' => ! $emberOnly,
+        'deferred_reason' => $emberOnly
+            ? 'Ember-only mode (TASTE_AI_PROFILE=ember): Meta has no embedding model.'
+            : null,
         'provider' => env('TASTE_EMBEDDINGS_PROVIDER', 'openrouter'),
         'model' => env('TASTE_EMBEDDINGS_MODEL', 'google/gemini-embedding-2'),
     ],
@@ -313,6 +350,9 @@ return [
             'is_high_quality' => (float) env('TASTE_REJECT_HIGH_QUALITY', 0.30),
         ],
         'dedupe_max_cosine' => (float) env('TASTE_DEDUPE_MAX_COSINE', 0.97),
+        // Hamming distance (of 64 bits) at/below which two fold screenshots are
+        // treated as duplicates when no image embedding exists (ember-only).
+        'perceptual_hash_max_distance' => (int) env('TASTE_DEDUPE_PERCEPTUAL_HASH_MAX_DISTANCE', 6),
         'library_per_page' => (int) env('TASTE_LIBRARY_PER_PAGE', 24),
         'similar_designs_limit' => (int) env('TASTE_SIMILAR_DESIGNS_LIMIT', 8),
         'embedding_matrix_cache_ttl_seconds' => (int) env('TASTE_EMBEDDING_MATRIX_CACHE_TTL', 3600),

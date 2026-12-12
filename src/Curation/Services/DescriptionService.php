@@ -8,6 +8,7 @@ use App\Models\Taste\Design;
 use App\Models\Taste\DesignCapture;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Storage;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Ai\Models\AiCall;
 use TasteLab\Ai\Support\AiCache;
 use TasteLab\Ai\Tiers\TierClient;
@@ -34,14 +35,19 @@ final class DescriptionService
             return $design;
         }
 
-        $images = $this->resolveScreenshotInputs($capture);
-        if ($images === []) {
+        // Ember-only mode is text-only: Meta Ember vision on real screenshots
+        // times out (verified live: >300s even downscaled), so describe from
+        // measured palette/font/structure facts instead of attaching images.
+        $emberTextOnly = AiProfile::isEmberOnly();
+
+        $images = $emberTextOnly ? [] : $this->resolveScreenshotInputs($capture);
+        if (! $emberTextOnly && $images === []) {
             throw new CurationException("Design [{$design->id}] capture [{$capture->id}] has no screenshot files for description.");
         }
 
-        $cacheModelKey = $this->configuredCheapModelKey();
+        $cacheModelKey = $this->configuredCheapModelKey().($emberTextOnly ? ':text-only' : '');
 
-        $run = function () use ($design, $images): array {
+        $run = function () use ($capture, $design, $emberTextOnly, $images): array {
             $instructions = 'You describe website designs neutrally for an internal design reference library. Return ONLY valid JSON matching the schema.';
             $prompt = <<<'PROMPT'
 Inspect the above-the-fold screenshot (first image) and the full-page screenshot (second image, if provided).
@@ -53,6 +59,17 @@ STRICT RULES:
 - NEVER mention the company, brand, product, or domain name (refer to "the brand" or "the product" if needed).
 - NEVER use subjective praise or value words (such as "beautiful", "stunning", "sleek", "elegant", "modern", "impressive", "seamless", "amazing", "great"). Describe observable visual facts only.
 PROMPT;
+
+            if ($emberTextOnly) {
+                $prompt = "No screenshots are attached. Write strictly from the measured facts below (palette, fonts, structure and motion measured from the page's pixels/HTML/CSS).\n\n"
+                    .MeasurementService::factsSummary($capture)
+                    ."\n\nWrite:\n"
+                    ."1. `headline_summary`: one concise neutral sentence (10-20 words) summarizing the layout and visual direction implied by the measured facts.\n"
+                    ."2. `description`: a 60-120 word neutral, factual description covering layout structure, typography, colour palette, imagery, mood, and notable visual details implied by the measured facts. Do not invent details the facts do not support.\n\n"
+                    ."STRICT RULES:\n"
+                    ."- NEVER mention the company, brand, product, or domain name (refer to \"the brand\" or \"the product\" if needed).\n"
+                    ."- NEVER use subjective praise or value words (such as \"beautiful\", \"stunning\", \"sleek\", \"elegant\", \"modern\", \"impressive\", \"seamless\", \"amazing\", \"great\"). Describe observable measured facts only.\n";
+            }
 
             $response = $this->tiers->runStructured(
                 tier: 'cheap',

@@ -110,6 +110,9 @@ function cloneBadge(clone: CloneCheck | null, status: string) {
     if (cloneStatus === 'failed') {
         return <Badge variant="destructive">Clone check failed</Badge>;
     }
+    if (cloneStatus === 'skipped') {
+        return <Badge variant="outline">Clone check skipped — no embeddings</Badge>;
+    }
     return <Badge variant="outline">Clone check incomplete</Badge>;
 }
 

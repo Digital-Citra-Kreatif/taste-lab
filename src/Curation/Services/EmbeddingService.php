@@ -10,6 +10,7 @@ use App\Models\Taste\DesignCapture;
 use App\Models\Taste\DesignEmbedding;
 use App\Support\Taste\EmbeddingVector;
 use Illuminate\Support\Collection;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Ai\Embeddings\EmbeddingsClient;
 use TasteLab\Ai\Models\AiCall;
 use TasteLab\Ai\Support\AiCache;
@@ -26,6 +27,17 @@ final class EmbeddingService
     ) {}
 
     /**
+     * True while embeddings are deferred (ember-only mode: no Meta embedding
+     * model). Deferred designs still flow through describe/tag/quality and
+     * publish normally; `taste:reembed` backfills vectors after the profile
+     * returns to `multi`.
+     */
+    public function isDeferred(): bool
+    {
+        return AiProfile::isEmberOnly();
+    }
+
+    /**
      * @param  'all'|'image'|'text'  $which
      * @return Collection<int, DesignEmbedding>
      */
@@ -35,6 +47,11 @@ final class EmbeddingService
         string $which = 'all',
         bool $force = false,
     ): Collection {
+        // Deferred, not failed: no rows, no exception, no retry pressure.
+        if ($this->isDeferred()) {
+            return new Collection;
+        }
+
         $capture ??= $design->currentCapture;
         if (! $capture instanceof DesignCapture) {
             throw new CurationException("Design [{$design->id}] has no capture to embed.");

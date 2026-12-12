@@ -9,6 +9,7 @@ use App\Enums\Taste\EmbeddingKind;
 use App\Models\Taste\Design;
 use App\Models\Taste\DesignCapture;
 use App\Models\Taste\DesignEmbedding;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Ai\Decisions\DecisionsRunner;
 use TasteLab\Ai\Models\AiCall;
 use TasteLab\Curation\Exceptions\CurationException;
@@ -86,13 +87,62 @@ final class QualityGateService
             }
         }
 
+        // 2b. Perceptual-hash dedupe (embedding-free fallback, e.g. ember-only
+        // mode where embeddings are deferred): near-identical fold screenshots
+        // hash within a small Hamming distance of each other.
+        $ownHash = is_array($capture->measured) ? ($capture->measured['perceptual_hash'] ?? null) : null;
+        if (is_string($ownHash) && $ownHash !== '') {
+            $maxDistance = max(0, (int) config('taste.curation.perceptual_hash_max_distance', 6));
+
+            $candidates = DesignCapture::query()
+                ->whereHas('design', static function ($q) use ($design): void {
+                    $q->where('status', DesignStatus::Published->value)
+                        ->where('id', '!=', $design->id);
+                })
+                ->where('id', '!=', $capture->id)
+                ->get(['id', 'design_id', 'measured']);
+
+            foreach ($candidates as $candidateCapture) {
+                $otherHash = is_array($candidateCapture->measured)
+                    ? ($candidateCapture->measured['perceptual_hash'] ?? null)
+                    : null;
+
+                if (! is_string($otherHash) || $otherHash === '') {
+                    continue;
+                }
+
+                $distance = MeasurementService::perceptualHashDistance($ownHash, $otherHash);
+
+                if ($distance !== null && $distance <= $maxDistance) {
+                    $design->forceFill([
+                        'status' => DesignStatus::Duplicate,
+                        'duplicate_of_id' => $candidateCapture->design_id,
+                        'quality' => array_merge($design->quality ?? [], [
+                            'dedupe_reason' => 'perceptual_hash',
+                            'dedupe_hash_distance' => $distance,
+                            'dedupe_match_id' => $candidateCapture->design_id,
+                        ]),
+                    ])->save();
+
+                    return $design;
+                }
+            }
+        }
+
         // 3. Decisions quality gate (Noul questions on fold screenshot)
         $foldPath = CaptureService::resolveFoldPngPath($capture);
         if ($foldPath === null || ! is_file($foldPath)) {
             throw new CurationException("Fold screenshot missing for design [{$design->id}] capture [{$capture->id}].");
         }
 
-        $builder = Decisions::state("Website above-the-fold screenshot (1440x900) for {$design->url}. Evaluate quality gate criteria.")
+        // Ember-only (text-only) fallback attaches no screenshot; judge from
+        // the measured facts carried in the state text instead.
+        $gateState = "Website above-the-fold screenshot (1440x900) for {$design->url}. Evaluate quality gate criteria.";
+        if (AiProfile::isEmberOnly()) {
+            $gateState .= "\n\n".MeasurementService::factsSummary($capture);
+        }
+
+        $builder = Decisions::state($gateState)
             ->imageFromPath($foldPath)
             ->noul(
                 'is_finished_site',

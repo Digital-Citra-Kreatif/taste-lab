@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Ai\Jobs\Middleware\EnforceAiBudget;
 use TasteLab\Ai\Models\AiCall;
 use TasteLab\Curation\Services\EmbeddingService;
@@ -50,6 +51,13 @@ final class EmbedDesignJob implements ShouldQueue
 
     public function handle(EmbeddingService $embeddings): void
     {
+        // Ember-only mode: embeddings are deferred (skipped, not failed) so
+        // the job succeeds immediately without retries or OpenRouter calls.
+        // `taste:reembed` backfills once the profile returns to `multi`.
+        if (AiProfile::isEmberOnly()) {
+            return;
+        }
+
         $design = Design::query()->find($this->designId);
         if (! $design instanceof Design) {
             return;

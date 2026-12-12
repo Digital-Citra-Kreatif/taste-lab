@@ -13,6 +13,7 @@ use App\Models\Taste\TaxonomyAttribute;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use InvalidArgumentException;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Curation\Jobs\CaptureDesignJob;
 use TasteLab\Curation\Jobs\DescribeDesignJob;
 use TasteLab\Curation\Jobs\EmbedDesignJob;
@@ -136,9 +137,15 @@ final class CurationPipeline
             new MeasureDesignJob($design->id),
             new DescribeDesignJob($design->id, $forceCapture),
             new TagDesignJob($design->id),
-            new EmbedDesignJob($design->id, 'all', $forceCapture),
-            new QualityGateAndDedupeJob($design->id),
         ];
+
+        // Ember-only mode: the embed stage is deferred (Meta has no embedding
+        // model), not failed — designs still reach the quality gate/library.
+        if (! AiProfile::isEmberOnly()) {
+            $jobs[] = new EmbedDesignJob($design->id, 'all', $forceCapture);
+        }
+
+        $jobs[] = new QualityGateAndDedupeJob($design->id);
 
         $this->runOrChain($jobs, $sync);
     }
@@ -158,9 +165,13 @@ final class CurationPipeline
         $jobs = [
             new DescribeDesignJob($design->id, $force),
             new TagDesignJob($design->id),
-            new EmbedDesignJob($design->id, 'all', $force),
-            new QualityGateAndDedupeJob($design->id),
         ];
+
+        if (! AiProfile::isEmberOnly()) {
+            $jobs[] = new EmbedDesignJob($design->id, 'all', $force);
+        }
+
+        $jobs[] = new QualityGateAndDedupeJob($design->id);
 
         $this->runOrChain($jobs, $sync);
     }
@@ -174,7 +185,11 @@ final class CurationPipeline
             'measure' => $this->runOrDispatch(new MeasureDesignJob($design->id), $sync),
             'describe' => $this->runOrDispatch(new DescribeDesignJob($design->id, $force), $sync),
             'tag' => $this->runOrDispatch(new TagDesignJob($design->id), $sync),
-            'embed' => $this->runOrDispatch(new EmbedDesignJob($design->id, 'all', $force), $sync),
+            // Deferred in ember-only mode: dispatching nothing keeps reruns
+            // honest (no fake "embedded" success, no failure churn).
+            'embed' => AiProfile::isEmberOnly()
+                ? null
+                : $this->runOrDispatch(new EmbedDesignJob($design->id, 'all', $force), $sync),
             'quality', 'quality_gate' => $this->runOrDispatch(new QualityGateAndDedupeJob($design->id), $sync),
             'ai' => $this->dispatchAiStages($design, $force, $sync),
             'all' => $this->dispatchPipeline($design, $force, $sync),
@@ -292,6 +307,12 @@ final class CurationPipeline
         bool $sync = true,
         ?callable $onProgress = null,
     ): int {
+        // Ember-only mode defers embeddings entirely; nothing is backfilled
+        // until the profile returns to `multi` (OpenRouter funded).
+        if (AiProfile::isEmberOnly()) {
+            return 0;
+        }
+
         if ($model !== null && $model !== '') {
             config(['taste.embeddings.model' => $model]);
         }

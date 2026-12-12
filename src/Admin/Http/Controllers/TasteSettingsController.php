@@ -12,6 +12,7 @@ use Sunrice\Admin\Actions\Settings\SaveSettings;
 use Sunrice\Admin\Panel;
 use Sunrice\Admin\Resources\Forms\Form;
 use Sunrice\Admin\Settings\SettingsFields;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Settings\TasteSettings;
 
 /**
@@ -39,6 +40,8 @@ final class TasteSettingsController
             'form' => $fields['sections'],
             'values' => $values,
             'secrets' => $fields['secrets'],
+            'aiProfile' => AiProfile::name(),
+            'emberOnly' => AiProfile::isEmberOnly(),
         ]);
     }
 

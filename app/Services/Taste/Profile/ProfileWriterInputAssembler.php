@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Files\Base64Image;
 use Laravel\Ai\Files\Image as AiImage;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Ai\Support\ImageFormatConverter;
 use TasteLab\PreferenceEngine\Export\NeutralAttribute;
 use TasteLab\PreferenceEngine\Export\ProfileData;
@@ -362,7 +363,11 @@ final readonly class ProfileWriterInputAssembler
         $tags = $this->extractDesignTags($design, $taxonomyVersion, $taxonomyByKey);
 
         $imageIndex = null;
-        $aiImage = $this->loadFoldThumbnailAsPngOrJpeg($design->currentCapture);
+        // Ember-only mode is text-only (Meta vision on screenshots times out);
+        // the profile is written from tags/descriptions without attachments.
+        $aiImage = AiProfile::isEmberOnly()
+            ? null
+            : $this->loadFoldThumbnailAsPngOrJpeg($design->currentCapture);
         if ($aiImage !== null) {
             $images[] = $aiImage;
             $imageIndex = count($images);

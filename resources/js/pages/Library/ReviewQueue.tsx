@@ -42,6 +42,7 @@ interface SimilarCandidate {
     url: string;
     status: string;
     similarity: number;
+    similarity_kind?: string;
     thumb_url: string | null;
 }
 
@@ -464,7 +465,7 @@ export default function LibraryReviewQueue({
                                     <CardContent className="taste:flex taste:flex-col taste:gap-2">
                                         {activeDesign.similar_designs.length === 0 ? (
                                             <p className="taste:text-xs taste:text-muted-foreground">
-                                                No image embedding comparisons available.
+                                                No similarity comparisons available yet.
                                             </p>
                                         ) : (
                                             activeDesign.similar_designs.map((sim) => (
@@ -477,7 +478,7 @@ export default function LibraryReviewQueue({
                                                             {sim.site_name}
                                                         </div>
                                                         <div className="taste:truncate taste:text-[11px] taste:text-muted-foreground">
-                                                            {(sim.similarity * 100).toFixed(1)}% cosine · {sim.status}
+                                                            {(sim.similarity * 100).toFixed(1)}% {sim.similarity_kind === 'tags' ? 'tag match' : 'cosine'} · {sim.status}
                                                         </div>
                                                     </div>
                                                     <Button

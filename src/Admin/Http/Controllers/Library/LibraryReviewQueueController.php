@@ -75,6 +75,7 @@ final class LibraryReviewQueueController
                     'url' => $item['design']->url,
                     'status' => $item['design']->status->value,
                     'similarity' => $item['similarity'],
+                    'similarity_kind' => $item['similarity_kind'],
                     'thumb_url' => DesignPresenter::captureUrl($item['design']->currentCapture?->id, 'thumb'),
                 ],
                 $matrix->similarTo($active, 6),

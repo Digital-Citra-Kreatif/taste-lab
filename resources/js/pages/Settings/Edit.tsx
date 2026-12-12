@@ -20,6 +20,8 @@ type Props = {
     settingsNav: SettingsNavEntry[];
     form: unknown[];
     values: Record<string, SettingsValue>;
+    aiProfile?: string;
+    emberOnly?: boolean;
 };
 
 export default function TasteSettingsEdit({
@@ -28,6 +30,7 @@ export default function TasteSettingsEdit({
     settingsNav,
     form: sections,
     values,
+    emberOnly = false,
 }: Props) {
     useBreadcrumbs([{ label: 'Settings', href: adminUrl('settings') }, { label: 'Taste Lab' }]);
 
@@ -69,6 +72,17 @@ export default function TasteSettingsEdit({
                         </Button>
                     }
                 />
+                {emberOnly ? (
+                    <div className="taste:rounded-lg taste:border taste:border-amber-300 taste:bg-amber-50 taste:px-4 taste:py-3 taste:text-sm taste:text-amber-900 dark:taste:border-amber-800 dark:taste:bg-amber-950 dark:taste:text-amber-100">
+                        <p className="taste:font-semibold">Ember-only mode is in effect (TASTE_AI_PROFILE=ember)</p>
+                        <p className="taste:mt-1">
+                            All tiers run on Meta muse-ember-1.1 with no OpenRouter fallbacks, Decisions requests go
+                            straight to the Ember fallback (uncalibrated), and embeddings are deferred. The tier,
+                            Decisions and embeddings values below are saved but ignored until TASTE_AI_PROFILE is
+                            unset. Budgets and timeouts still apply.
+                        </p>
+                    </div>
+                ) : null}
                 <FormSections
                     sections={sections}
                     data={form.data}

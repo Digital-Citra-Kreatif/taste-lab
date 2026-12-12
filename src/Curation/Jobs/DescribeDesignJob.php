@@ -23,6 +23,9 @@ final class DescribeDesignJob implements ShouldQueue
 
     public int $tries = 4;
 
+    /** Reasoning-model calls (Meta Ember) can exceed the 60s worker default. */
+    public int $timeout = 900;
+
     public function __construct(
         public readonly string $designId,
         public readonly bool $force = false,

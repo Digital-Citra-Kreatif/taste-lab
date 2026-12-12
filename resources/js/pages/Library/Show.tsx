@@ -81,6 +81,7 @@ interface SimilarDesignItem {
     url: string;
     status: string;
     similarity: number;
+    similarity_kind?: string;
     thumb_url: string | null;
     bg_color: string;
 }
@@ -817,13 +818,16 @@ export default function LibraryShow({
                 <CardHeader>
                     <CardTitle>Similar designs</CardTitle>
                     <CardDescription>
-                        Nearest neighbours by cosine similarity on cached image embeddings.
+                        {similarDesigns.some((s) => s.similarity_kind === 'tags')
+                            ? 'Nearest neighbours by tag/measurement agreement (image embeddings deferred in Ember-only mode).'
+                            : 'Nearest neighbours by cosine similarity on cached image embeddings.'}
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
                     {similarDesigns.length === 0 ? (
                         <p className="taste:text-sm taste:text-muted-foreground">
-                            No image embeddings available for similarity matching yet.
+                            No similar designs found yet (embeddings deferred in Ember-only mode; tag-based
+                            neighbours appear once designs are tagged).
                         </p>
                     ) : (
                         <div className="taste:grid taste:grid-cols-2 taste:gap-3 taste:sm:grid-cols-4">
@@ -851,7 +855,7 @@ export default function LibraryShow({
                                             {sim.site_name}
                                         </span>
                                         <Badge variant="outline" className="taste:shrink-0 taste:tabular-nums">
-                                            {(sim.similarity * 100).toFixed(1)}%
+                                            {(sim.similarity * 100).toFixed(1)}% {sim.similarity_kind === 'tags' ? 'tag match' : 'cosine'}
                                         </Badge>
                                     </div>
                                 </Link>

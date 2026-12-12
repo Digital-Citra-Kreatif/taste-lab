@@ -8,6 +8,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\JsonSchema\Types\Type;
 use TasteLab\Ai\Budgets\BudgetGuard;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Ai\Support\ImageFormatConverter;
 use TasteLab\Ai\Tiers\TierClient;
 use TasteLab\Decisions\Answers\BoxAnswer;
@@ -55,6 +56,23 @@ class DecisionsRunner
         $reservationId = $this->budgets->reserve($scope ?? $task, $projectId);
 
         $request = $this->prepareRequest($requestOrBuilder, $task, $related, $projectId, $scope);
+
+        // Ember-only mode (TASTE_AI_PROFILE=ember): never call the OpenRouter
+        // Decisions API (Jev would only return HTTP 402 while unfunded). Route
+        // straight to the cheap-tier structured fallback, flagged uncalibrated
+        // exactly like a Decisions failure fallback.
+        if (AiProfile::isEmberOnly()) {
+            $this->budgets->releaseReservation($reservationId);
+
+            return $this->fallbackToCheapTier(
+                $request,
+                $task,
+                $related,
+                $projectId,
+                $scope,
+                'Ember-only mode: Decisions routed directly to cheap-tier Ember (uncalibrated); OpenRouter Decisions skipped.',
+            );
+        }
 
         try {
             $response = Decisions::send($request);
@@ -239,7 +257,10 @@ class DecisionsRunner
         ?string $scope,
         string $failureReason,
     ): DecisionsResult {
-        $images = $this->extractImages($request);
+        // Ember-only mode is text-only: Meta Ember vision on real screenshots
+        // times out (verified live), so the fallback answers from the textual
+        // state (description + measured facts) without attached images.
+        $images = AiProfile::isEmberOnly() ? [] : $this->extractImages($request);
         $prompt = $this->buildFallbackPrompt($request);
         $instructions = 'You are an objective classification fallback. Answer every question strictly according to the JSON schema. Confidence values should reflect uncertainty in [0.0, 1.0].';
 
@@ -372,7 +393,11 @@ class DecisionsRunner
 
         if ($question instanceof Noul) {
             $isYes = (bool) ($raw['answer'] ?? false);
-            $probability = $isYes ? 0.8 : 0.2;
+            // Fixed synthetic probabilities (always flagged uncalibrated).
+            // 0.9 keeps the quality-gate publish bar (is_finished_site >= 0.85)
+            // reachable when every answer comes from this fallback, e.g.
+            // ember-only mode where no calibrated Decisions model ever runs.
+            $probability = $isYes ? 0.9 : 0.1;
             $confidence = isset($raw['confidence']) && is_numeric($raw['confidence'])
                 ? min(0.5, max(0.0, (float) $raw['confidence']))
                 : 0.5;

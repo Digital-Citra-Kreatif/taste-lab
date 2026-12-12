@@ -23,6 +23,9 @@ final class TagDesignJob implements ShouldQueue
 
     public int $tries = 4;
 
+    /** Reasoning-model calls (Meta Ember) can exceed the 60s worker default. */
+    public int $timeout = 900;
+
     /**
      * @param  list<string>|null  $onlyAttributeKeys
      */

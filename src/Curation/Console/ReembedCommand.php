@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TasteLab\Curation\Console;
 
 use Illuminate\Console\Command;
+use TasteLab\Ai\Config\AiProfile;
 use TasteLab\Curation\Services\CurationPipeline;
 
 final class ReembedCommand extends Command
@@ -20,6 +21,13 @@ final class ReembedCommand extends Command
 
     public function handle(CurationPipeline $pipeline): int
     {
+        if (AiProfile::isEmberOnly()) {
+            $this->warn('Ember-only mode (TASTE_AI_PROFILE=ember): embeddings are deferred because Meta has no embedding model.');
+            $this->warn('Unset TASTE_AI_PROFILE (or set it to multi) with OpenRouter funded, then re-run taste:reembed to backfill.');
+
+            return self::SUCCESS;
+        }
+
         $kind = (string) $this->option('kind');
         if (! in_array($kind, ['all', 'image', 'text'], true)) {
             $this->error("Invalid kind [{$kind}]. Expected all, image, or text.");
