@@ -7,6 +7,7 @@ use App\Enums\Taste\DesignStatus;
 use App\Enums\Taste\GenerationKind;
 use App\Enums\Taste\GenerationStatus;
 use App\Enums\Taste\ProfileStatus;
+use App\Enums\Taste\SwipeKind;
 use App\Enums\Taste\SwipeVerdict;
 use App\Jobs\Taste\RunCreateJob;
 use App\Models\Taste\Design;
@@ -20,10 +21,13 @@ use App\Models\Taste\Project;
 use App\Models\Taste\Swipe;
 use App\Models\User;
 use App\Services\Taste\Create\Contracts\GenerationTagger;
+use App\Services\Taste\Create\CreateFeedbackService;
 use App\Services\Taste\Create\Rendering\DirectionRenderer;
 use App\Services\Taste\Create\Rendering\FakeDirectionRenderer;
 use App\Services\Taste\Create\TraitFallbackGenerationTagger;
+use App\Services\Taste\EvaluateService;
 use App\Services\Taste\Evaluation\FeatureSpaceBuilder;
+use App\Services\Taste\EvaluationSessionService;
 use App\Support\Taste\EmbeddingVector;
 use Database\Seeders\TaxonomyV1Seeder;
 use Illuminate\Http\Client\Request;
@@ -473,9 +477,17 @@ it('records generation votes as generation-round swipes updating the posterior',
     $swipe = Swipe::query()->where('generation_id', $direction->id)->first();
 
     expect($swipe)->not->toBeNull()
-        ->and($swipe->round)->toBe(-1)
+        ->and($swipe->kind)->toBe(SwipeKind::Generation)
+        ->and($swipe->round)->toBeGreaterThanOrEqual(0)
+        ->and($swipe->evidence_sequence)->not->toBeNull()
+        ->and($swipe->feature_vector)->not->toBeNull()
+        ->and($swipe->session_id)->toBe($ctx['session']->id)
         ->and($swipe->verdict)->toBe(SwipeVerdict::Like)
-        ->and($ctx['session']->fresh()->posterior)->not->toBe($before);
+        ->and($ctx['session']->fresh()->posterior)->not->toBe($before)
+        // The confirmed profile Create reads is untouched; feedback
+        // materializes a draft revision that needs review/confirmation.
+        ->and($ctx['profile']->fresh()->status)->toBe(ProfileStatus::Confirmed)
+        ->and(Profile::query()->where('session_id', $ctx['session']->id)->where('status', ProfileStatus::Draft)->exists())->toBeTrue();
 });
 
 it('exports tokens JSON/CSS, brief markdown and a direction ZIP', function (): void {
@@ -509,4 +521,53 @@ it('exports tokens JSON/CSS, brief markdown and a direction ZIP', function (): v
         ->get("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/export.zip")
         ->assertOk();
     expect($zip->headers->get('Content-Type'))->toContain('application/zip');
+});
+
+it('binds generation feedback to its originating session with a stored feature vector and reviewed draft', function () {
+    fakeCreateHttp();
+    $this->app->instance(GenerationTagger::class, app(TraitFallbackGenerationTagger::class));
+    $ctx = seedCreateContext();
+
+    $this->actingAs($ctx['user'])
+        ->post("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => false])
+        ->assertRedirect();
+
+    $directions = Generation::query()->where('kind', GenerationKind::Direction)->get();
+    expect($directions)->toHaveCount(2);
+
+    // Real sessions carry an immutable initial prior (the factory session predates it).
+    $ctx['session']->update(['initial_posterior' => $ctx['session']->posterior]);
+
+    $service = app(CreateFeedbackService::class);
+    $swipe = $service->record($directions[0], SwipeVerdict::Like);
+
+    expect($swipe->kind)->toBe(SwipeKind::Generation)
+        ->and($swipe->round)->toBeGreaterThanOrEqual(0)
+        ->and($swipe->session_id)->toBe($ctx['session']->id)
+        ->and($swipe->feature_vector)->toBeArray()
+        ->and($swipe->evidence_sequence)->toBeGreaterThan(Swipe::query()->where('session_id', $ctx['session']->id)->where('kind', 'swipe')->max('evidence_sequence') ?? 0);
+
+    // Idempotent: a second vote on the same generation returns the same row.
+    $again = $service->record($directions[0], SwipeVerdict::Dislike);
+    expect($again->id)->toBe($swipe->id)
+        ->and(Swipe::query()->where('generation_id', $directions[0]->id)->count())->toBe(1);
+
+    // Replay counts the generation observation exactly once and matches
+    // the live refitted posterior.
+    $live = $ctx['session']->fresh()->posterior;
+    $replayed = app(EvaluateService::class)->replay($ctx['session']->fresh(), persist: false);
+    foreach ($live['means'] as $i => $mean) {
+        expect($replayed->means[$i])->toEqualWithDelta($mean, 1e-4);
+    }
+
+    // Confirmed profile (what Create reads) untouched; a draft revision exists.
+    expect($ctx['profile']->fresh()->status)->toBe(ProfileStatus::Confirmed)
+        ->and(Profile::query()->where('session_id', $ctx['session']->id)->where('status', ProfileStatus::Draft)->exists())->toBeTrue();
+
+    // After a reset archives the originating session, a delayed vote is
+    // rejected and never lands on the successor session.
+    $newSession = app(EvaluationSessionService::class)->reset($ctx['project']->fresh(), $ctx['user'], $ctx['user']);
+    expect(fn () => $service->record($directions[1], SwipeVerdict::Like))
+        ->toThrow(RuntimeException::class);
+    expect(Swipe::query()->where('session_id', $newSession->id)->where('kind', 'generation')->count())->toBe(0);
 });
