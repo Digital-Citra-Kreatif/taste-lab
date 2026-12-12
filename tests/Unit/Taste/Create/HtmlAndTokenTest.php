@@ -5,10 +5,16 @@ declare(strict_types=1);
 use App\Services\Taste\Create\HtmlDirectionValidator;
 use App\Services\Taste\Create\TokenExporter;
 
-it('accepts a self-contained direction with Google Fonts only', function (): void {
-    $html = '<!DOCTYPE html><html><head><link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet"><style>body{margin:0}</style></head><body><h1>Real copy headline</h1></body></html>';
+it('accepts a self-contained direction with inline CSS only', function (): void {
+    $html = "<!DOCTYPE html><html><head><style>body{margin:0;font-family:'Inter',sans-serif}</style></head><body><h1>Real copy headline</h1></body></html>";
 
     expect(app(HtmlDirectionValidator::class)->validate($html))->toBe([]);
+});
+
+it('rejects remote font stylesheets as external resource loads', function (): void {
+    $html = '<!DOCTYPE html><html><head><link href="https://fonts.googleapis.com/css2?family=Inter" rel="stylesheet"><style>body{margin:0}</style></head><body><h1>Real copy headline</h1></body></html>';
+
+    expect(app(HtmlDirectionValidator::class)->validate($html))->not->toBe([]);
 });
 
 it('rejects scripts, external assets and lorem ipsum', function (): void {

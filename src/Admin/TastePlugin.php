@@ -212,6 +212,7 @@ final class TastePlugin extends BasePlugin
                     Route::get('projects/{project}/profiles/{profile}', [ProjectProfilesController::class, 'show'])->name('projects.profiles.show');
                     Route::get('projects/{project}/create', [ProjectCreateController::class, 'index'])->name('projects.create-runs');
                     Route::get('projects/{project}/create/status', [ProjectCreateController::class, 'status'])->name('projects.create-runs.status');
+                    Route::get('projects/{project}/create-runs/{run}/status', [ProjectCreateController::class, 'statusByRun'])->name('projects.create-runs.run-status');
                     Route::get('projects/{project}/generations/{generation}/screenshots/{variant}', [ProjectCreateController::class, 'screenshot'])
                         ->whereIn('variant', ['fold', 'full', 'mobile'])
                         ->name('projects.generations.screenshots.show');
@@ -228,6 +229,8 @@ final class TastePlugin extends BasePlugin
                         ->name('projects.create-runs.store');
                     Route::post('projects/{project}/generations/{generation}/vote', [ProjectCreateController::class, 'vote'])
                         ->name('projects.generations.vote');
+                    Route::post('projects/{project}/generations/{generation}/clone-review', [ProjectCreateController::class, 'cloneReview'])
+                        ->name('projects.generations.clone-review');
                 });
 
                 Route::middleware('can:'.Permissions::LIBRARY_VIEW)->group(function (): void {

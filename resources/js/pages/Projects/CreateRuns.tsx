@@ -11,10 +11,20 @@ interface CloneEntry {
     cosine?: number;
     is_near_copy?: number;
     layout_similarity?: number;
+    source?: string;
 }
 
 interface CloneCheck {
     passed: boolean;
+    status?: string;
+    expected_comparisons?: number;
+    completed_comparisons?: number;
+    checks?: {
+        reference_embeddings?: { expected: number; completed: number };
+        library_nearest?: { expected: number; completed: number; index_size: number };
+        decisions?: { expected: number; completed: number; attempted: number; uncalibrated: number };
+    };
+    review?: { decision: string; reviewer_id: number; reviewer_name?: string; reviewed_at: string; note: string };
     max_cosine?: number | null;
     failing_reference_id?: string | null;
     regenerated?: boolean;
@@ -41,6 +51,9 @@ interface Direction {
     html_url: string;
     leaning_traits: string[];
     clone_check: CloneCheck | null;
+    clone_status?: string | null;
+    export_blocked?: boolean;
+    clone_review_url?: string;
     images: { id: string; url: string }[];
     export_zip_url: string;
 }
@@ -55,7 +68,10 @@ interface Run {
     progress: { step: string; steps: string[]; updated_at?: string } | null;
     brief: Record<string, unknown> | null;
     reference_ids: string[];
+    run_status_url?: string;
+    status_url?: string;
     trait_map: {
+        attribution?: string;
         traits?: Record<string, { reference_id: string; score: number }>;
         citations?: Record<string, number>;
         uncovered_traits?: string[];
@@ -71,6 +87,7 @@ interface Props {
     project: ProjectItem;
     canManage: boolean;
     canRunCreate: boolean;
+    createImagesEnabled?: boolean;
     hasConfirmedProfile: boolean;
     runs: Run[];
     references: Record<string, ReferenceCard>;
@@ -80,23 +97,34 @@ interface Props {
 function cloneBadge(clone: CloneCheck | null, status: string) {
     if (status !== 'completed') return <Badge variant="outline">{status}</Badge>;
     if (!clone) return <Badge variant="outline">no clone check</Badge>;
-    if (clone.passed) {
+    const cloneStatus = clone.status ?? (clone.passed ? 'passed' : 'flagged');
+    if (cloneStatus === 'passed') {
         return <Badge>{clone.regenerated ? 'Passed after regeneration' : 'Clone check passed'}</Badge>;
     }
-    return <Badge variant="destructive">Clone warning</Badge>;
+    if (cloneStatus === 'flagged') {
+        return <Badge variant="destructive">Clone check flagged</Badge>;
+    }
+    if (cloneStatus === 'failed') {
+        return <Badge variant="destructive">Clone check failed</Badge>;
+    }
+    return <Badge variant="outline">Clone check incomplete</Badge>;
 }
 
-export default function ProjectsCreateRuns({ project, canManage, canRunCreate, hasConfirmedProfile, runs, references, status_url }: Props) {
+export default function ProjectsCreateRuns({ project, canManage, canRunCreate, createImagesEnabled = false, hasConfirmedProfile, runs, references, status_url }: Props) {
     const [busy, setBusy] = useState(false);
     const [generateImages, setGenerateImages] = useState(false);
     const [progressStep, setProgressStep] = useState<string | null>(null);
+    const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
     const wasProcessing = useRef(false);
 
     const latest = runs[0];
     const processing = latest?.status === 'processing' || latest?.status === 'pending';
+    const runStatusUrl = processing
+        ? (latest.run_status_url ?? `${status_url}?run_id=${latest.id}`)
+        : null;
 
     useEffect(() => {
-        if (!processing) {
+        if (!processing || runStatusUrl === null) {
             setProgressStep(null);
             return;
         }
@@ -104,7 +132,7 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, h
         wasProcessing.current = true;
         const poll = async () => {
             try {
-                const res = await fetch(status_url, { headers: { Accept: 'application/json' } });
+                const res = await fetch(runStatusUrl, { headers: { Accept: 'application/json' } });
                 const data = (await res.json()) as { status?: string; progress?: { step?: string } | null };
                 setProgressStep(data.progress?.step ?? null);
                 if (data.status === 'completed' || data.status === 'failed') {
@@ -117,7 +145,7 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, h
 
         const id = window.setInterval(() => void poll(), 3000);
         return () => window.clearInterval(id);
-    }, [processing, status_url]);
+    }, [processing, runStatusUrl]);
 
     const startRun = () => {
         setBusy(true);
@@ -130,6 +158,12 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, h
 
     const vote = (generationId: string, verdict: 'like' | 'dislike') => {
         router.post(adminUrl(`taste/projects/${project.id}/generations/${generationId}/vote`), { verdict }, { preserveScroll: true });
+    };
+
+    const reviewClone = (direction: Direction, decision: 'approved' | 'rejected') => {
+        const note = (reviewNotes[direction.id] ?? '').trim();
+        if (!direction.clone_review_url || note.length < 3) return;
+        router.post(direction.clone_review_url, { decision, note }, { preserveScroll: true });
     };
 
     return (
@@ -154,14 +188,16 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, h
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="taste:flex taste:flex-col taste:gap-3">
-                            <label className="taste:flex taste:items-center taste:gap-2 taste:text-sm">
-                                <input
-                                    type="checkbox"
-                                    checked={generateImages}
-                                    onChange={(e) => setGenerateImages(e.target.checked)}
-                                />
-                                Generate hero/section images on the image tier (extra cost)
-                            </label>
+                            {createImagesEnabled ? (
+                                <label className="taste:flex taste:items-center taste:gap-2 taste:text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={generateImages}
+                                        onChange={(e) => setGenerateImages(e.target.checked)}
+                                    />
+                                    Generate hero/section images on the image tier (extra cost)
+                                </label>
+                            ) : null}
                             <div>
                                 <Button onClick={startRun} disabled={busy || !hasConfirmedProfile || processing}>
                                     {processing ? 'Create run in progress…' : 'Run Create'}
@@ -190,7 +226,7 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, h
                                 </div>
                                 <CardDescription>
                                     {run.reference_ids.length} references synthesized
-                                    {run.trait_map?.traits ? ` · ${Object.keys(run.trait_map.traits).length} traits mapped` : ''}
+                                    {run.trait_map?.traits ? ` · ${Object.keys(run.trait_map.traits).length} traits planned (intended influence)` : ''}
                                 </CardDescription>
                                 {run.error ? <p className="taste:text-sm taste:text-destructive">{run.error}</p> : null}
                                 <div className="taste:flex taste:flex-wrap taste:gap-2">
@@ -214,7 +250,10 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, h
                             <CardContent className="taste:flex taste:flex-col taste:gap-8">
                                 {run.trait_map?.traits ? (
                                     <div>
-                                        <h3 className="taste:mb-2 taste:text-sm taste:font-semibold">Trait map — every trait cites its source reference</h3>
+                                        <h3 className="taste:mb-1 taste:text-sm taste:font-semibold">Trait map — intended influence</h3>
+                                        <p className="taste:mb-2 taste:text-xs taste:text-muted-foreground">
+                                            Planned inspiration for the generator, not verified attribution of what the output used.
+                                        </p>
                                         <div className="taste:flex taste:flex-wrap taste:gap-2">
                                             {Object.entries(run.trait_map.traits).map(([trait, entry]) => {
                                                 const ref = references[entry.reference_id];
@@ -224,7 +263,7 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, h
                                                             <img src={ref.thumb_url} alt="" className="taste:size-5 taste:rounded-sm taste:object-cover" />
                                                         ) : null}
                                                         <span>
-                                                            {trait} from <strong>{ref?.site_name ?? entry.reference_id}</strong>
+                                                            {trait} — intended influence from <strong>{ref?.site_name ?? entry.reference_id}</strong>
                                                         </span>
                                                     </span>
                                                 );
@@ -244,19 +283,27 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, h
                                             <h3 className="taste:text-base taste:font-semibold">{direction.title}</h3>
                                             {cloneBadge(direction.clone_check, direction.status)}
                                             <span className="taste:text-xs taste:text-muted-foreground">
-                                                Leans on: {direction.leaning_traits.join(', ') || '—'}
+                                                Intended to lean on: {direction.leaning_traits.join(', ') || '—'}
                                             </span>
                                         </div>
 
                                         {direction.status === 'completed' ? (
                                             <div className="taste:grid taste:gap-4 lg:taste:grid-cols-[2fr_1fr]">
-                                                <a href={direction.html_url} target="_blank" rel="noreferrer">
+                                                <div className="taste:flex taste:flex-col taste:gap-3">
+                                                    <iframe
+                                                        title={`${direction.title} preview`}
+                                                        src={direction.html_url}
+                                                        sandbox=""
+                                                        referrerPolicy="no-referrer"
+                                                        loading="lazy"
+                                                        className="taste:h-[480px] taste:w-full taste:rounded-lg taste:border"
+                                                    />
                                                     <img
                                                         src={direction.fold_url}
                                                         alt={`${direction.title} fold screenshot`}
                                                         className="taste:w-full taste:rounded-lg taste:border taste:object-top"
                                                     />
-                                                </a>
+                                                </div>
                                                 <div className="taste:flex taste:flex-col taste:gap-3">
                                                     {direction.images.map((img) => (
                                                         <img
@@ -272,17 +319,70 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, h
                                                                 Max reference cosine:{' '}
                                                                 {direction.clone_check.max_cosine != null ? direction.clone_check.max_cosine.toFixed(3) : '—'} (fail ≥ 0.92)
                                                             </p>
+                                                            {direction.clone_check.expected_comparisons != null ? (
+                                                                <p>
+                                                                    Comparisons completed: {direction.clone_check.completed_comparisons ?? 0}/
+                                                                    {direction.clone_check.expected_comparisons}
+                                                                    {direction.clone_check.checks?.decisions?.uncalibrated
+                                                                        ? ` (${direction.clone_check.checks.decisions.uncalibrated} fallback/synthetic)`
+                                                                        : ''}
+                                                                </p>
+                                                            ) : null}
                                                             {(direction.clone_check.nearest_references ?? []).map((entry) => (
                                                                 <p key={entry.design_id}>
                                                                     {references[entry.design_id]?.site_name ?? entry.design_id}: cosine{' '}
                                                                     {entry.cosine?.toFixed(3) ?? '—'}
                                                                     {entry.is_near_copy != null ? ` · near-copy ${entry.is_near_copy.toFixed(2)}` : ''}
                                                                     {entry.layout_similarity != null ? ` · layout ${entry.layout_similarity}/5` : ''}
+                                                                    {entry.source && entry.source !== 'decisions' ? ` · ${entry.source} answer` : ''}
                                                                 </p>
                                                             ))}
                                                             {(direction.clone_check.warnings ?? []).map((warning) => (
                                                                 <p key={warning} className="taste:text-destructive">{warning}</p>
                                                             ))}
+                                                            {direction.clone_check.review ? (
+                                                                <p>
+                                                                    Review: {direction.clone_check.review.decision} by{' '}
+                                                                    {direction.clone_check.review.reviewer_name ?? direction.clone_check.review.reviewer_id} on{' '}
+                                                                    {new Date(direction.clone_check.review.reviewed_at).toLocaleString()} — “
+                                                                    {direction.clone_check.review.note}”
+                                                                </p>
+                                                            ) : null}
+                                                        </div>
+                                                    ) : null}
+                                                    {direction.export_blocked ? (
+                                                        <div className="taste:flex taste:flex-col taste:gap-2 taste:text-sm">
+                                                            <p className="taste:text-muted-foreground">
+                                                                ZIP export is blocked until a reviewer records a decision for this clone check.
+                                                            </p>
+                                                            <input
+                                                                type="text"
+                                                                value={reviewNotes[direction.id] ?? ''}
+                                                                onChange={(e) =>
+                                                                    setReviewNotes((prev) => ({ ...prev, [direction.id]: e.target.value }))
+                                                                }
+                                                                placeholder="Reviewer note (required)"
+                                                                aria-label={`Reviewer note for ${direction.title}`}
+                                                                className="taste:rounded-md taste:border taste:px-2 taste:py-1"
+                                                            />
+                                                            <div className="taste:flex taste:flex-wrap taste:gap-2">
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() => reviewClone(direction, 'approved')}
+                                                                    disabled={!canRunCreate || (reviewNotes[direction.id] ?? '').trim().length < 3}
+                                                                >
+                                                                    Approve export
+                                                                </Button>
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() => reviewClone(direction, 'rejected')}
+                                                                    disabled={!canRunCreate || (reviewNotes[direction.id] ?? '').trim().length < 3}
+                                                                >
+                                                                    Reject export
+                                                                </Button>
+                                                            </div>
                                                         </div>
                                                     ) : null}
                                                     <div className="taste:flex taste:flex-wrap taste:gap-2">
@@ -292,11 +392,13 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, h
                                                         <Button variant="outline" size="sm" onClick={() => vote(direction.id, 'dislike')} disabled={!canRunCreate}>
                                                             <X className="taste:mr-1 taste:size-4" /> Dislike
                                                         </Button>
-                                                        <Button asChild variant="outline" size="sm">
-                                                            <a href={direction.export_zip_url}>
-                                                                <Download className="taste:mr-1 taste:size-4" /> ZIP
-                                                            </a>
-                                                        </Button>
+                                                        {!direction.export_blocked ? (
+                                                            <Button asChild variant="outline" size="sm">
+                                                                <a href={direction.export_zip_url}>
+                                                                    <Download className="taste:mr-1 taste:size-4" /> ZIP
+                                                                </a>
+                                                            </Button>
+                                                        ) : null}
                                                     </div>
                                                     <p className="taste:text-xs taste:text-muted-foreground">
                                                         Like/dislike counts as a swipe in the generation round — the profile keeps learning.
