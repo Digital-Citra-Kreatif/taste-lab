@@ -17,7 +17,7 @@ it('creates all SPEC section 12 tables with expected columns', function () {
         'taste_projects' => ['id', 'name', 'client_name', 'brief', 'industry', 'owner_id', 'status', 'active_session_id', 'confirmed_profile_id', 'deleted_at'],
         'taste_evaluation_sessions' => ['id', 'project_id', 'swiper_type', 'swiper_id', 'status', 'start_mode', 'start_from_profile_id', 'taxonomy_version', 'feature_space_hash', 'seed', 'posterior', 'round', 'round_queue', 'convergence', 'flags', 'settings', 'concluded_at', 'archived_at', 'archived_by', 'archived_reason'],
         'taste_profiles' => ['id', 'project_id', 'session_id', 'version', 'status', 'export', 'writer_output', 'narrative_md', 'narrative_edited', 'overrides', 'effective_weights', 'pinned_design_ids', 'excluded_design_ids', 'notes', 'confirmed_by', 'confirmed_at'],
-        'taste_generations' => ['id', 'project_id', 'profile_id', 'kind', 'parent_id', 'status', 'reference_ids', 'trait_map', 'output', 'html_path', 'screenshots', 'clone_check', 'tier', 'model', 'cost_usd', 'error'],
+        'taste_generations' => ['id', 'project_id', 'profile_id', 'kind', 'parent_id', 'status', 'reference_ids', 'trait_map', 'output', 'html_path', 'screenshots', 'clone_check', 'tier', 'model', 'cost_usd', 'error', 'idempotency_key', 'created_by'],
         'taste_swipes' => ['id', 'session_id', 'design_id', 'generation_id', 'round', 'position', 'verdict', 'chips', 'comment', 'parsed_signals', 'dwell_ms', 'expanded', 'viewed_mobile', 'predicted_p', 'posterior_before', 'undone_at'],
         'taste_ai_calls' => ['id', 'task', 'scope', 'tier', 'provider', 'model', 'attempt', 'success', 'error_class', 'input_tokens', 'output_tokens', 'cost_usd', 'latency_ms', 'related_type', 'related_id', 'project_id', 'uncalibrated', 'prompt_body', 'response_body'],
         'taste_settings' => ['id', 'key', 'value'],
@@ -32,7 +32,7 @@ it('creates all SPEC section 12 tables with expected columns', function () {
 });
 
 it('rolls back and re-runs all taste migrations cleanly on SQLite', function () {
-    $exitDown = Artisan::call('migrate:rollback', ['--step' => 16]);
+    $exitDown = Artisan::call('migrate:rollback', ['--step' => 17]);
     expect($exitDown)->toBe(0);
 
     foreach ([

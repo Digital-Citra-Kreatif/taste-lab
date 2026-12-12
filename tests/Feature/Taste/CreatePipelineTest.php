@@ -22,6 +22,7 @@ use App\Models\Taste\Swipe;
 use App\Models\User;
 use App\Services\Taste\Create\Contracts\GenerationTagger;
 use App\Services\Taste\Create\CreateFeedbackService;
+use App\Services\Taste\Create\CreateRunService;
 use App\Services\Taste\Create\Rendering\DirectionRenderer;
 use App\Services\Taste\Create\Rendering\FakeDirectionRenderer;
 use App\Services\Taste\Create\TraitFallbackGenerationTagger;
@@ -30,10 +31,16 @@ use App\Services\Taste\Evaluation\FeatureSpaceBuilder;
 use App\Services\Taste\EvaluationSessionService;
 use App\Support\Taste\EmbeddingVector;
 use Database\Seeders\TaxonomyV1Seeder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use TasteLab\Ai\Decisions\DecisionsRunner;
+use TasteLab\Ai\Embeddings\EmbeddingResult;
+use TasteLab\Ai\Embeddings\EmbeddingsClient;
+use TasteLab\Ai\Fake\FakeDecisionsRunner;
 use TasteLab\PreferenceEngine\Model\Posterior;
 
 /**
@@ -163,7 +170,6 @@ function createDirectionHtml(): string
 <head>
 <meta charset="utf-8">
 <title>Studio Direction</title>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
 body { margin: 0; font-family: 'Inter', sans-serif; background: #f7f2ea; color: #1d1710; }
 .hero { padding: 96px 64px; }
@@ -190,7 +196,7 @@ HTML;
  * Fake all AI HTTP surfaces. $generatedVector is the embedding returned for
  * the direction fold screenshot (clone-check input).
  */
-function fakeCreateHttp(array $generatedVector = [0.2, 0.3, 0.4, 0.5]): void
+function fakeCreateHttp(array $generatedVector = [0.2, 0.3, 0.4, 0.5], float $layoutPosition = 0.2): void
 {
     config([
         'taste.providers.openrouter.key' => 'or-test-key',
@@ -202,7 +208,7 @@ function fakeCreateHttp(array $generatedVector = [0.2, 0.3, 0.4, 0.5]): void
         'decisions.cache.enabled' => false,
     ]);
 
-    Http::fake(function (Request $request) use ($generatedVector) {
+    Http::fake(function (Request $request) use ($generatedVector, $layoutPosition) {
         $url = $request->url();
         $data = $request->data();
 
@@ -219,9 +225,15 @@ function fakeCreateHttp(array $generatedVector = [0.2, 0.3, 0.4, 0.5]): void
             $answers = [];
 
             foreach (array_keys($data['questions']) as $name) {
-                $answers[$name] = $name === 'layout_similarity'
-                    ? ['type' => 'score', 'score' => 0.2, 'probabilities' => ['0' => 0.7, '1' => 0.2, '2' => 0.1], 'confidence' => 0.8]
-                    : ['type' => 'noul', 'noul' => 0.08];
+                if ($name === 'layout_similarity') {
+                    $peak = (int) round($layoutPosition);
+                    $probabilities = $peak >= 3
+                        ? ['2' => 0.1, '3' => 0.7, '4' => 0.2]
+                        : ['0' => 0.7, '1' => 0.2, '2' => 0.1];
+                    $answers[$name] = ['type' => 'score', 'score' => $layoutPosition, 'probabilities' => $probabilities, 'confidence' => 0.8];
+                } else {
+                    $answers[$name] = ['type' => 'noul', 'noul' => 0.08];
+                }
             }
 
             return Http::response([
@@ -392,6 +404,7 @@ it('runs a full create run: brief, directions, screenshots, trait map, clone che
 
     $traitMap = $brief->trait_map;
     expect($traitMap['traits'])->toHaveCount(8)
+        ->and($traitMap['attribution'])->toBe('intended_influence')
         ->and($traitMap['disliked_traits'])->toContain('ornament_stat_boxes');
 
     $citations = $traitMap['citations'];
@@ -415,6 +428,8 @@ it('runs a full create run: brief, directions, screenshots, trait map, clone che
             ->and($direction->screenshots['fold'])->not->toBeNull()
             ->and(Storage::disk('taste')->exists($direction->screenshots['fold']))->toBeTrue()
             ->and($direction->clone_check['passed'])->toBeTrue()
+            ->and($direction->clone_check['status'])->toBe('passed')
+            ->and($direction->trait_map['attribution'])->toBe('intended_influence')
             ->and($direction->output['leaning_traits'])->not->toBeEmpty();
     }
 });
@@ -570,4 +585,281 @@ it('binds generation feedback to its originating session with a stored feature v
     expect(fn () => $service->record($directions[1], SwipeVerdict::Like))
         ->toThrow(RuntimeException::class);
     expect(Swipe::query()->where('session_id', $newSession->id)->where('kind', 'generation')->count())->toBe(0);
+});
+
+it('flags strong layout resemblance at zero-based position 3 against the 1-5 threshold', function (): void {
+    fakeCreateHttp(layoutPosition: 3.0);
+    $ctx = seedCreateContext();
+
+    $this->actingAs($ctx['user'])
+        ->post("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => false])
+        ->assertRedirect();
+
+    $direction = Generation::query()->where('kind', GenerationKind::Direction)->first();
+
+    expect($direction)->not->toBeNull()
+        ->and($direction->clone_check['status'])->toBe('flagged')
+        ->and($direction->clone_check['passed'])->toBeFalse()
+        ->and($direction->clone_check['nearest_references'][0]['layout_similarity'])->toBe(4)
+        ->and($direction->clone_check['regenerated'])->toBeTrue();
+
+    $this->actingAs($ctx['user'])
+        ->get("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/export.zip")
+        ->assertForbidden();
+});
+
+it('marks missing reference embeddings incomplete and blocks ZIP until a reviewer approves', function (): void {
+    fakeCreateHttp();
+    $ctx = seedCreateContext();
+    DesignEmbedding::query()->delete();
+
+    $this->actingAs($ctx['user'])
+        ->post("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => false])
+        ->assertRedirect();
+
+    $direction = Generation::query()->where('kind', GenerationKind::Direction)->first();
+
+    expect($direction)->not->toBeNull()
+        ->and($direction->clone_check['status'])->toBe('incomplete')
+        ->and($direction->clone_check['passed'])->toBeFalse()
+        ->and($direction->clone_check['expected_comparisons'])->toBeGreaterThan($direction->clone_check['completed_comparisons'])
+        ->and($direction->clone_check['checks']['reference_embeddings']['completed'])->toBe(0);
+
+    $this->actingAs($ctx['user'])
+        ->get("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/export.zip")
+        ->assertForbidden();
+
+    $this->actingAs($ctx['user'])
+        ->postJson("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/clone-review", [
+            'decision' => 'rejected',
+            'note' => 'Looks too close to a reference; needs a human look.',
+        ])
+        ->assertOk();
+
+    $this->actingAs($ctx['user'])
+        ->get("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/export.zip")
+        ->assertForbidden();
+
+    $this->actingAs($ctx['user'])
+        ->postJson("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/clone-review", [
+            'decision' => 'approved',
+            'note' => 'Reviewed against the named references; differences are clear.',
+        ])
+        ->assertOk()
+        ->assertJsonPath('review.reviewer_id', $ctx['user']->id)
+        ->assertJsonPath('review.decision', 'approved');
+
+    $review = $direction->fresh()->clone_check['review'];
+    expect($review['reviewed_at'])->not->toBeEmpty()
+        ->and($review['note'])->toContain('Reviewed against');
+
+    $this->actingAs($ctx['user'])
+        ->get("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/export.zip")
+        ->assertOk();
+
+    $this->actingAs($ctx['user'])
+        ->postJson("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/clone-review", [
+            'decision' => 'rejected',
+            'note' => 'On reflection this still reads as a copy.',
+        ])
+        ->assertOk();
+
+    $this->actingAs($ctx['user'])
+        ->get("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/export.zip")
+        ->assertForbidden();
+});
+
+it('marks synthetic Decisions answers incomplete instead of passed', function (): void {
+    fakeCreateHttp();
+    $this->app->instance(DecisionsRunner::class, new FakeDecisionsRunner);
+    $ctx = seedCreateContext();
+
+    $this->actingAs($ctx['user'])
+        ->post("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => false])
+        ->assertRedirect();
+
+    $direction = Generation::query()->where('kind', GenerationKind::Direction)->first();
+
+    expect($direction)->not->toBeNull()
+        ->and($direction->clone_check['status'])->toBe('incomplete')
+        ->and($direction->clone_check['passed'])->toBeFalse()
+        ->and($direction->clone_check['checks']['decisions']['uncalibrated'])->toBeGreaterThan(0)
+        ->and($direction->clone_check['nearest_references'][0]['source'])->toBe('synthetic');
+
+    $this->actingAs($ctx['user'])
+        ->get("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/export.zip")
+        ->assertForbidden();
+});
+
+it('records a failed clone status when the fold cannot be embedded', function (): void {
+    fakeCreateHttp();
+    $this->app->instance(EmbeddingsClient::class, new class extends EmbeddingsClient
+    {
+        public function __construct() {}
+
+        public function embedImage(string $image, string $task = 'embed_image', ?Model $related = null, ?string $projectId = null, ?string $scope = null, ?int $timeout = null): EmbeddingResult
+        {
+            throw new RuntimeException('embedding unavailable');
+        }
+    });
+    $ctx = seedCreateContext();
+
+    $this->actingAs($ctx['user'])
+        ->post("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => false])
+        ->assertRedirect();
+
+    $direction = Generation::query()->where('kind', GenerationKind::Direction)->first();
+
+    expect($direction)->not->toBeNull()
+        ->and($direction->clone_check['status'])->toBe('failed')
+        ->and($direction->clone_check['passed'])->toBeFalse();
+
+    $this->actingAs($ctx['user'])
+        ->get("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/export.zip")
+        ->assertForbidden();
+});
+
+it('serves preview HTML only when sanitized and with strict sandbox headers', function (): void {
+    fakeCreateHttp();
+    $ctx = seedCreateContext();
+
+    $this->actingAs($ctx['user'])
+        ->post("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => false])
+        ->assertRedirect();
+
+    $direction = Generation::query()->where('kind', GenerationKind::Direction)->first();
+
+    $preview = $this->actingAs($ctx['user'])
+        ->get("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/html")
+        ->assertOk();
+
+    expect($preview->headers->get('Content-Security-Policy'))->toContain("default-src 'none'")
+        ->and($preview->headers->get('Content-Security-Policy'))->toContain('sandbox')
+        ->and($preview->headers->get('X-Content-Type-Options'))->toBe('nosniff');
+
+    Storage::disk('taste')->put($direction->html_path, '<!DOCTYPE html><html><head><style>body{}</style><script>alert(1)</script></head><body onclick="alert(1)"><h1>Hi</h1></body></html>');
+
+    $this->actingAs($ctx['user'])
+        ->get("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/html")
+        ->assertStatus(422);
+
+    $this->actingAs($ctx['user'])
+        ->get("/admin/taste/projects/{$ctx['project']->id}/generations/{$direction->id}/export.zip")
+        ->assertStatus(422);
+});
+
+it('creates one idempotent pending run for duplicate submits and polls it by id', function (): void {
+    Queue::fake();
+    $ctx = seedCreateContext();
+
+    $first = $this->actingAs($ctx['user'])
+        ->postJson("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => false])
+        ->assertAccepted();
+    $firstId = $first->json('id');
+
+    $second = $this->actingAs($ctx['user'])
+        ->postJson("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => false])
+        ->assertAccepted();
+
+    expect($second->json('id'))->toBe($firstId)
+        ->and(Generation::query()->where('kind', GenerationKind::Brief)->count())->toBe(1)
+        ->and(Generation::query()->where('kind', GenerationKind::Brief)->first()->status)->toBe(GenerationStatus::Pending)
+        ->and(count(Queue::pushedJobs()[RunCreateJob::class] ?? []))->toBe(1);
+
+    $this->actingAs($ctx['user'])
+        ->getJson("/admin/taste/projects/{$ctx['project']->id}/create-runs/{$firstId}/status")
+        ->assertOk()
+        ->assertJsonPath('id', $firstId)
+        ->assertJsonPath('status', 'pending');
+
+    $this->actingAs($ctx['user'])
+        ->getJson("/admin/taste/projects/{$ctx['project']->id}/create/status?run_id={$firstId}")
+        ->assertOk()
+        ->assertJsonPath('run_id', $firstId);
+
+    // Once terminal, a new intentional submit creates a fresh run.
+    Generation::query()->whereKey($firstId)->update(['status' => GenerationStatus::Completed->value]);
+
+    $third = $this->actingAs($ctx['user'])
+        ->postJson("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => false])
+        ->assertAccepted();
+
+    expect($third->json('id'))->not->toBe($firstId)
+        ->and(count(Queue::pushedJobs()[RunCreateJob::class] ?? []))->toBe(2);
+});
+
+it('runs Create on the dedicated queue with a lease longer than the job timeout and only once per run', function (): void {
+    fakeCreateHttp();
+    $ctx = seedCreateContext();
+
+    [$run] = app(CreateRunService::class)->createPendingRun($ctx['project'], $ctx['profile'], (int) $ctx['user']->id, []);
+
+    $job = new RunCreateJob($ctx['project']->id, $ctx['profile']->id, [], $run->id);
+    $job->handle(app(CreateRunService::class));
+
+    // Duplicate dispatch for the same run is a no-op after completion.
+    $job->handle(app(CreateRunService::class));
+
+    expect($job->queue)->toBe('create')
+        ->and($job->connection)->toBe('create')
+        ->and((int) config('queue.connections.create.retry_after'))->toBeGreaterThan($job->timeout)
+        ->and(Generation::query()->where('kind', GenerationKind::Brief)->count())->toBe(1)
+        ->and(Generation::query()->where('kind', GenerationKind::Direction)->count())->toBe(2)
+        ->and($run->fresh()->status)->toBe(GenerationStatus::Completed);
+});
+
+it('keeps image generation off until explicitly enabled', function (): void {
+    Queue::fake();
+    config(['taste.create.images_enabled' => false]);
+    $ctx = seedCreateContext();
+
+    $this->actingAs($ctx['user'])
+        ->postJson("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => true])
+        ->assertAccepted();
+
+    $pushed = Queue::pushedJobs()[RunCreateJob::class] ?? [];
+    expect($pushed)->toHaveCount(1);
+
+    Queue::assertPushed(RunCreateJob::class, static fn (RunCreateJob $job): bool => ($job->options['generate_images'] ?? null) === false);
+});
+
+it('sweeps stale pending and processing runs as interrupted', function (): void {
+    Queue::fake();
+    $ctx = seedCreateContext();
+
+    $response = $this->actingAs($ctx['user'])
+        ->postJson("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => false])
+        ->assertAccepted();
+    $runId = $response->json('id');
+
+    DB::table('taste_generations')->where('id', $runId)->update([
+        'status' => GenerationStatus::Processing->value,
+        'updated_at' => now()->subDays(2)->toDateTimeString(),
+    ]);
+
+    $this->artisan('taste:create:sweep-interrupted')->assertExitCode(0);
+
+    $swept = Generation::query()->find($runId);
+    expect($swept->status)->toBe(GenerationStatus::Failed)
+        ->and($swept->error)->toContain('failed: interrupted');
+
+    // The freed key allows a fresh run, which a second sweep leaves alone.
+    $fresh = $this->actingAs($ctx['user'])
+        ->postJson("/admin/taste/projects/{$ctx['project']->id}/create-runs", ['generate_images' => false])
+        ->assertAccepted();
+
+    $this->artisan('taste:create:sweep-interrupted')->assertExitCode(0);
+
+    expect($fresh->json('id'))->not->toBe($runId)
+        ->and(Generation::query()->find($fresh->json('id'))->status)->toBe(GenerationStatus::Pending);
+});
+
+it('fails fast when the taste disk is not local', function (): void {
+    $ctx = seedCreateContext();
+    config(['filesystems.disks.taste.driver' => 's3']);
+
+    expect(fn (): Generation => app(CreateRunService::class)->run($ctx['project'], $ctx['profile'], []))
+        ->toThrow(RuntimeException::class, 'local-only');
+
+    expect(Generation::query()->where('kind', GenerationKind::Brief)->count())->toBe(0);
 });

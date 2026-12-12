@@ -60,6 +60,10 @@ final class CreatePresenter
                 ->where('parent_id', $brief->id)
                 ->map(static function (Generation $direction) use ($images, $project): array {
                     $clone = is_array($direction->clone_check) ? $direction->clone_check : null;
+                    $cloneStatus = is_string($clone['status'] ?? null) ? $clone['status'] : null;
+                    $reviewApproved = (($clone['review']['decision'] ?? null) === 'approved');
+                    $reviewRejected = (($clone['review']['decision'] ?? null) === 'rejected');
+                    $exportBlocked = $reviewRejected || ($cloneStatus !== 'passed' && ! $reviewApproved);
 
                     return [
                         'id' => $direction->id,
@@ -72,6 +76,9 @@ final class CreatePresenter
                         'mobile_url' => route('sunrice.admin.taste.projects.generations.screenshots.show', ['project' => $project->id, 'generation' => $direction->id, 'variant' => 'mobile']),
                         'leaning_traits' => (array) ($direction->output['leaning_traits'] ?? []),
                         'clone_check' => $clone,
+                        'clone_status' => $cloneStatus,
+                        'export_blocked' => $exportBlocked,
+                        'clone_review_url' => route('sunrice.admin.taste.projects.generations.clone-review', ['project' => $project->id, 'generation' => $direction->id]),
                         'images' => ($images->get($direction->id) ?? collect())
                             ->map(static fn (Generation $img): array => [
                                 'id' => $img->id,
@@ -99,6 +106,7 @@ final class CreatePresenter
                 'reference_ids' => (array) ($brief->reference_ids ?? []),
                 'trait_map' => $brief->trait_map,
                 'directions' => $runDirections,
+                'run_status_url' => route('sunrice.admin.taste.projects.create-runs.run-status', ['project' => $project->id, 'run' => $brief->id]),
                 'tokens_json_url' => route('sunrice.admin.taste.projects.generations.tokens.json', ['project' => $project->id, 'generation' => $brief->id]),
                 'tokens_css_url' => route('sunrice.admin.taste.projects.generations.tokens.css', ['project' => $project->id, 'generation' => $brief->id]),
                 'brief_md_url' => route('sunrice.admin.taste.projects.generations.brief.md', ['project' => $project->id, 'generation' => $brief->id]),
@@ -109,6 +117,7 @@ final class CreatePresenter
             'project' => ProjectPresenter::formatProject($project, []),
             'canManage' => $user->can('manageEvaluation', $project),
             'canRunCreate' => $user->can(Permissions::CREATE_RUN),
+            'createImagesEnabled' => (bool) config('taste.create.images_enabled', false),
             'hasConfirmedProfile' => $project->confirmed_profile_id !== null,
             'runs' => $runs,
             'references' => $references,

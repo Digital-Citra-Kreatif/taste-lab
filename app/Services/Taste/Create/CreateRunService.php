@@ -18,6 +18,7 @@ use App\Services\Taste\Create\Rendering\DirectionRenderer;
 use App\Services\Taste\Evaluation\DesignItemLoader;
 use App\Services\Taste\Evaluation\EngineSettingsFactory;
 use App\Services\Taste\Evaluation\FeatureSpaceBuilder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
@@ -43,10 +44,77 @@ final readonly class CreateRunService
     ) {}
 
     /**
+     * Create (or return the active) idempotent pending brief row for a
+     * user+project+confirmed-profile tuple, before any job is dispatched.
+     * A second submit while a run is pending/processing returns the same
+     * row and must not dispatch another paid job.
+     *
+     * @param  array{generate_images?: bool, directions_count?: int, reference_count?: int}  $options
+     * @return array{0: Generation, 1: bool} the brief row and whether it was newly created
+     */
+    public function createPendingRun(Project $project, Profile $profile, int $userId, array $options = []): array
+    {
+        LocalCreateDisk::assertLocal();
+
+        $generateImages = $this->effectiveGenerateImages($options);
+        $idempotencyKey = hash('sha256', implode('|', [(string) $userId, $project->id, $profile->id]));
+
+        $active = Generation::query()
+            ->where('project_id', $project->id)
+            ->where('profile_id', $profile->id)
+            ->where('created_by', $userId)
+            ->where('kind', GenerationKind::Brief->value)
+            ->whereIn('status', [GenerationStatus::Pending->value, GenerationStatus::Processing->value])
+            ->orderByDesc('created_at')
+            ->first();
+
+        if ($active !== null) {
+            return [$active, false];
+        }
+
+        $terminalWithKey = Generation::query()->where('idempotency_key', $idempotencyKey)->first();
+
+        if ($terminalWithKey !== null) {
+            // Free the base key for a new intentional run; the released
+            // row keeps a unique tombstone key for audit.
+            $terminalWithKey->forceFill(['idempotency_key' => 'released:'.$terminalWithKey->id])->save();
+        }
+
+        $briefGeneration = new Generation([
+            'project_id' => $project->id,
+            'profile_id' => $profile->id,
+            'kind' => GenerationKind::Brief,
+            'status' => GenerationStatus::Pending,
+            'idempotency_key' => $idempotencyKey,
+            'created_by' => $userId,
+            'output' => [
+                'progress' => $this->progress('queued', $generateImages),
+                'options' => ['generate_images' => $generateImages],
+            ],
+        ]);
+
+        try {
+            $briefGeneration->save();
+        } catch (UniqueConstraintViolationException $e) {
+            $existing = Generation::query()->where('idempotency_key', $idempotencyKey)->first();
+
+            if ($existing !== null) {
+                return [$existing, false];
+            }
+
+            throw $e;
+        }
+
+        return [$briefGeneration, true];
+    }
+
+    /**
      * @param  array{generate_images?: bool, directions_count?: int, reference_count?: int}  $options
      */
-    public function run(Project $project, ?Profile $profile = null, array $options = []): Generation
+    public function run(Project $project, ?Profile $profile = null, array $options = [], ?Generation $briefGeneration = null): Generation
     {
+        LocalCreateDisk::assertLocal();
+
         $profile ??= $project->confirmedProfile;
 
         if ($profile === null) {
@@ -57,21 +125,47 @@ final readonly class CreateRunService
             throw new RuntimeException('Create requires a confirmed taste profile; profile ['.$profile->id.'] is '.$profile->status->value.'.');
         }
 
-        $disk = (string) config('taste.storage.disk', 'taste');
+        $disk = LocalCreateDisk::assertLocal();
         $threshold = (float) config('taste.create.liked_mean_threshold', 0.45);
         $coverageThreshold = (float) config('taste.create.trait_coverage_threshold', 0.10);
         $maxShare = (float) config('taste.create.reference_max_trait_share', 0.25);
-        $generateImages = $options['generate_images'] ?? (bool) config('taste.create.generate_images', false);
+        $generateImages = $this->effectiveGenerateImages($options);
         $directionsCount = max(1, $options['directions_count'] ?? (int) config('taste.create.directions_count', 2));
 
-        $briefGeneration = new Generation([
-            'project_id' => $project->id,
-            'profile_id' => $profile->id,
-            'kind' => GenerationKind::Brief,
-            'status' => GenerationStatus::Processing,
-            'output' => ['progress' => $this->progress('references', false)],
-        ]);
-        $briefGeneration->save();
+        if ($briefGeneration !== null) {
+            if ($briefGeneration->project_id !== $project->id
+                || $briefGeneration->profile_id !== $profile->id
+                || $briefGeneration->kind !== GenerationKind::Brief) {
+                throw new RuntimeException('Create run ['.$briefGeneration->id.'] does not belong to this project and confirmed profile.');
+            }
+
+            // Atomic pending -> processing claim: only one execution may
+            // own a run, however many workers were dispatched for it.
+            $claimed = Generation::query()
+                ->where('id', $briefGeneration->id)
+                ->where('status', GenerationStatus::Pending->value)
+                ->update([
+                    'status' => GenerationStatus::Processing->value,
+                    'updated_at' => now(),
+                ]);
+
+            if ($claimed !== 1) {
+                $briefGeneration->refresh();
+
+                throw new RuntimeException('Create run ['.$briefGeneration->id.'] has already been executed (status: '.$briefGeneration->status->value.'); refusing to run it again.');
+            }
+
+            $briefGeneration->refresh();
+        } else {
+            $briefGeneration = new Generation([
+                'project_id' => $project->id,
+                'profile_id' => $profile->id,
+                'kind' => GenerationKind::Brief,
+                'status' => GenerationStatus::Processing,
+                'output' => ['progress' => $this->progress('references', $generateImages)],
+            ]);
+            $briefGeneration->save();
+        }
 
         try {
             $weights = is_array($profile->effective_weights) ? $profile->effective_weights : [];
@@ -163,6 +257,9 @@ final readonly class CreateRunService
             $briefGeneration->fill([
                 'reference_ids' => $selected,
                 'trait_map' => [
+                    // Planned inspiration handed to the generator, not a
+                    // verified claim about what the output actually used.
+                    'attribution' => 'intended_influence',
                     'traits' => $built['trait_map'],
                     'citations' => $built['citations'],
                     'uncovered_traits' => array_values(array_diff(array_keys($likedTraits), $mappableTraits)),
@@ -212,6 +309,7 @@ final readonly class CreateRunService
                 'status' => GenerationStatus::Completed,
                 'output' => $output,
                 'cost_usd' => $totalCost,
+                'idempotency_key' => $this->releasedIdempotencyKey($briefGeneration),
             ]);
             $briefGeneration->save();
 
@@ -225,6 +323,7 @@ final readonly class CreateRunService
                 'status' => GenerationStatus::Failed,
                 'error' => $e->getMessage(),
                 'output' => $output,
+                'idempotency_key' => $this->releasedIdempotencyKey($briefGeneration),
             ]);
             $briefGeneration->save();
 
@@ -264,6 +363,7 @@ final readonly class CreateRunService
             'status' => GenerationStatus::Processing,
             'reference_ids' => is_array($briefGeneration->reference_ids) ? $briefGeneration->reference_ids : [],
             'trait_map' => [
+                'attribution' => 'intended_influence',
                 'leaning_traits' => $leaningTraits,
                 'traits' => array_intersect_key($traitMap, array_flip($leaningTraits)),
             ],
@@ -309,7 +409,10 @@ final readonly class CreateRunService
 
         $clone = $this->cloneCheck->check($direction, $shots['fold'], $referenceIds, $direction);
 
-        if (! ($clone['passed'] ?? false)) {
+        // Only an explicitly flagged (calibrated breach) check regenerates:
+        // incomplete/failed checks have no trustworthy failing reference to
+        // move away from and stay blocked for reviewer decision instead.
+        if (($clone['status'] ?? null) === 'flagged') {
             $failingId = (string) ($clone['failing_reference_id'] ?? '');
             $failingDesign = $failingId !== '' ? Design::query()->find($failingId) : null;
             $failingName = $failingDesign instanceof Design && $failingDesign->site_name !== null && $failingDesign->site_name !== ''
@@ -445,11 +548,32 @@ final readonly class CreateRunService
     }
 
     /**
+     * @param  array{generate_images?: bool}  $options
+     */
+    private function effectiveGenerateImages(array $options): bool
+    {
+        if (! (bool) config('taste.create.images_enabled', false)) {
+            return false;
+        }
+
+        return (bool) ($options['generate_images'] ?? config('taste.create.generate_images', false));
+    }
+
+    private function releasedIdempotencyKey(Generation $generation): ?string
+    {
+        if ($generation->idempotency_key === null || $generation->idempotency_key === '') {
+            return $generation->idempotency_key;
+        }
+
+        return 'released:'.$generation->id;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function progress(string $step, bool $generateImages): array
     {
-        $steps = ['references', 'brief', 'directions'];
+        $steps = ['queued', 'references', 'brief', 'directions'];
 
         if ($generateImages) {
             $steps[] = 'images';

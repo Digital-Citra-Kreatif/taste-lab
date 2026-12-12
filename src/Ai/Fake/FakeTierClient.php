@@ -490,8 +490,6 @@ class FakeTierClient extends TierClient
         $families = is_array($typography['families'] ?? null) ? $typography['families'] : ['Fraunces', 'Inter'];
         $display = (string) ($families[0] ?? 'Georgia');
         $sans = (string) ($families[1] ?? 'Inter');
-        $fontsUrl = 'https://fonts.googleapis.com/css2?family='.str_replace(' ', '+', $display).':wght@600&family='.str_replace(' ', '+', $sans).':wght@400;600&display=swap';
-
         $sections = is_array($brief['sections'] ?? null) ? $brief['sections'] : [];
         $sectionHtml = '';
         foreach ($sections as $section) {
@@ -523,7 +521,6 @@ class FakeTierClient extends TierClient
 <head>
 <meta charset="utf-8">
 <title>Direction {$index}</title>
-<link href="{$fontsUrl}" rel="stylesheet">
 <style>
 body { margin:0; font-family:'{$sans}',sans-serif; background:{$bg}; color:{$ink}; }
 .hero { padding:96px 64px 48px; }

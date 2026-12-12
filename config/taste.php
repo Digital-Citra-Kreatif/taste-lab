@@ -327,10 +327,21 @@ return [
         'liked_mean_threshold' => (float) env('TASTE_CREATE_LIKED_MEAN_THRESHOLD', 0.45),
         'trait_coverage_threshold' => (float) env('TASTE_CREATE_TRAIT_COVERAGE_THRESHOLD', 0.10),
         'generate_images' => (bool) env('TASTE_CREATE_GENERATE_IMAGES', false),
+        // Image generation stays hidden and inert until generated assets are
+        // wired into the direction HTML slots; keep this off for v1.
+        'images_enabled' => (bool) env('TASTE_CREATE_IMAGES_ENABLED', false),
+        'queue_connection' => env('TASTE_CREATE_QUEUE_CONNECTION', 'create'),
+        'queue' => env('TASTE_CREATE_QUEUE', 'create'),
+        'interrupted_after_seconds' => (int) env('TASTE_CREATE_INTERRUPTED_AFTER_SECONDS', 2100),
         'render' => [
             'fold' => ['width' => 1440, 'height' => 900],
             'full' => ['width' => 1440],
             'mobile' => ['width' => 390, 'height' => 844],
+            'timeout_seconds' => (int) env('TASTE_CREATE_RENDER_TIMEOUT_SECONDS', 30),
+            'max_html_bytes' => (int) env('TASTE_CREATE_MAX_HTML_BYTES', 2000000),
+            'max_screenshot_bytes' => (int) env('TASTE_CREATE_MAX_SCREENSHOT_BYTES', 25000000),
+            'max_width' => (int) env('TASTE_CREATE_RENDER_MAX_WIDTH', 1920),
+            'max_height' => (int) env('TASTE_CREATE_RENDER_MAX_HEIGHT', 1200),
         ],
         'clone_check' => [
             'max_cosine' => (float) env('TASTE_CLONE_MAX_COSINE', 0.92),

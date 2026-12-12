@@ -231,6 +231,14 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
     await expectNoHorizontalOverflow(page);
     await shot(page, viewport, 'create-review-sheet');
 
+    // In fake-AI demo mode the clone check is synthetic/incomplete, so a
+    // reviewer must record a decision before the ZIP unblocks.
+    const reviewNote = page.getByLabel(/Reviewer note for/).first();
+    if (await reviewNote.isVisible().catch(() => false)) {
+        await reviewNote.fill('Reviewed the direction against its references in the pilot rehearsal.');
+        await page.getByRole('button', { name: 'Approve export' }).first().click();
+    }
+
     // Export ZIP of the first direction.
     const zipLink = page.locator('a[href*="export.zip"]').first();
     await expect(zipLink).toBeVisible();

@@ -32,6 +32,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $model
  * @property float|null $cost_usd
  * @property string|null $error
+ * @property string|null $idempotency_key
+ * @property int|null $created_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -65,6 +67,8 @@ class Generation extends Model
         'model',
         'cost_usd',
         'error',
+        'idempotency_key',
+        'created_by',
     ];
 
     /**
