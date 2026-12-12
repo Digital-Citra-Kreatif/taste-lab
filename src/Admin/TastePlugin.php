@@ -42,6 +42,9 @@ final class TastePlugin extends BasePlugin
 
     public function register(Panel $panel): void
     {
+        // Shared Inertia prop driving the demo-mode badge in the admin UI.
+        $panel->share('tasteFakeAi', static fn (): bool => (bool) config('taste.fake_ai', false));
+
         $panel->permissions(...Permissions::all());
 
         foreach (Permissions::defaultRoles() as $role => $permissions) {

@@ -36,6 +36,7 @@ import {
 import { Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { CrawlStatusBadge } from '@/components/library/StatusBadge.tsx';
 import { formatShortDate, type PaginationMeta, type SelectOption } from '@/lib/libraryTypes.ts';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 interface SourceItem {
     id: string;
@@ -213,6 +214,7 @@ export default function LibrarySources({
 
     return (
         <div className="taste:flex taste:flex-col taste:gap-6">
+            <DemoModeBadge />
             <PageHeader
                 title="Sources & crawls"
                 back={{ href: adminUrl('taste/library'), label: 'Library' }}

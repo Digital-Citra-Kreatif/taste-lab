@@ -24,6 +24,7 @@ import {
 } from '@imajiner/admin-sdk/ui';
 import { RefreshCw, Search } from 'lucide-react';
 import { formatShortDate } from '@/lib/libraryTypes.ts';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 interface CoverageOptionRow {
     option: string;
@@ -212,6 +213,7 @@ export default function LibraryCoverage({ coverage, pca, pcaQueued, canManage }:
 
     return (
         <div className="taste:flex taste:flex-col taste:gap-6">
+            <DemoModeBadge />
             <PageHeader
                 title="Coverage dashboard"
                 back={{ href: adminUrl('taste/library'), label: 'Library' }}

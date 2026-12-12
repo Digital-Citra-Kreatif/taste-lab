@@ -35,6 +35,7 @@ import type {
     SwipeWhyChipKey,
     UndoSwipeResponse,
 } from '@/types/swipe.ts';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 interface StagedSwipe {
     card: SwipeCard;
@@ -860,6 +861,7 @@ function SwipePage({
     if (!session || !initialState) {
         return (
             <>
+            <DemoModeBadge />
                 <Head title={`${project.name} — Swipe`} />
                 <div className="taste:flex taste:min-h-dvh taste:items-center taste:justify-center taste:bg-background taste:p-4">
                     <Card className="taste:w-full taste:max-w-md taste:shadow-card">

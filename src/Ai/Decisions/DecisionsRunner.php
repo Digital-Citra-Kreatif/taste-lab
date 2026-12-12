@@ -35,7 +35,7 @@ use TasteLab\Decisions\State\ImageInput;
  * Executes Decisions API requests with budget checks, call-log metadata, and
  * SPEC §11.1's last-resort fallback onto the cheap tier (flagged as uncalibrated).
  */
-final class DecisionsRunner
+class DecisionsRunner
 {
     public const string UNCALIBRATED_ANNOTATION_TYPE = 'uncalibrated_fallback';
 

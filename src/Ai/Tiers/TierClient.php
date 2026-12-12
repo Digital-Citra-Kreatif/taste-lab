@@ -37,7 +37,7 @@ use Throwable;
  * - vision input (data URLs, HTTPS URLs, or local file paths)
  * - per-attempt logging to taste_ai_calls and budget guard checks.
  */
-final class TierClient
+class TierClient
 {
     public function __construct(
         private readonly ModelChain $chain,

@@ -16,6 +16,7 @@ import { Archive, CheckCircle2, Pencil } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { ProjectStatusBadge } from '@/components/StatusBadge.tsx';
 import type { ProjectItem, ProjectTab } from '@/types/projects.ts';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 interface ProjectShellProps {
     project: ProjectItem;
@@ -104,6 +105,7 @@ export function ProjectShell({ project, activeTab, canManage, onSelectTab, child
 
     return (
         <div className="taste:flex taste:flex-col taste:gap-6">
+            <DemoModeBadge />
             <PageHeader
                 title={project.name}
                 description={metaParts.length > 0 ? metaParts.join(' · ') : 'Taste Lab project'}

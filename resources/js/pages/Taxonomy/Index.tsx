@@ -18,6 +18,7 @@ import {
     useBreadcrumbs,
 } from '@imajiner/admin-sdk/ui';
 import type { TaxonomyScale } from '@/lib/libraryTypes.ts';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 interface TaxonomyRow {
     id: string;
@@ -82,6 +83,7 @@ export default function TaxonomyIndex({
 
     return (
         <div className="taste:flex taste:flex-col taste:gap-6">
+            <DemoModeBadge />
             <PageHeader
                 title="Taxonomy"
                 description={`Version ${activeVersion} · ${attributes.length} attributes defining tagging, measurement, and preference features.`}

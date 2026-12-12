@@ -31,6 +31,7 @@ import {
     type SelectOption,
     type TaxonomyAttributeDef,
 } from '@/lib/libraryTypes.ts';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 interface AttrFilterValue {
     value?: string;
@@ -253,6 +254,7 @@ export default function LibraryIndex({
 
     return (
         <div className="taste:flex taste:flex-col taste:gap-5">
+            <DemoModeBadge />
             <PageHeader
                 title="Design library"
                 description={`${designs.total.toLocaleString()} reference site${designs.total === 1 ? '' : 's'} · Taxonomy v${taxonomyVersion}`}

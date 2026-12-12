@@ -18,7 +18,7 @@ use Throwable;
  * OpenRouter embeddings client supporting both text and image inputs for config('taste.embeddings').
  * Never falls back to another model at request time (SPEC §11.1).
  */
-final class EmbeddingsClient
+class EmbeddingsClient
 {
     public function __construct(
         private readonly AiCallLogger $logger,

@@ -14,6 +14,7 @@ import {
     TableRow,
     useBreadcrumbs,
 } from '@imajiner/admin-sdk/ui';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 type BreakdownRow = {
     name: string;
@@ -106,6 +107,7 @@ export default function AiUsage({
 
     return (
         <div className="taste:flex taste:flex-col taste:gap-6">
+            <DemoModeBadge />
             <PageHeader
                 title={title}
                 description={description}

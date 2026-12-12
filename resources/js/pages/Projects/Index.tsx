@@ -24,6 +24,7 @@ import {
 import { Archive, RotateCcw } from 'lucide-react';
 import { formatDateTime, ProjectStatusBadge } from '@/components/StatusBadge.tsx';
 import type { ProjectItem, ProjectStatus } from '@/types/projects.ts';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 interface PaginatedProjects {
     data: ProjectItem[];
@@ -97,6 +98,7 @@ export default function ProjectsIndex({ projects, filters, trashedCount, statuse
 
     return (
         <div className="taste:flex taste:flex-col taste:gap-6">
+            <DemoModeBadge />
             <Head title="Projects" />
 
             <PageHeader

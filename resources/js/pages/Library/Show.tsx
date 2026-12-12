@@ -42,6 +42,7 @@ import {
     type QualityMetrics,
     type SelectOption,
 } from '@/lib/libraryTypes.ts';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 interface DesignDetailData {
     id: string;
@@ -382,6 +383,7 @@ export default function LibraryShow({
 
     return (
         <div className="taste:flex taste:flex-col taste:gap-6">
+            <DemoModeBadge />
             <PageHeader
                 title={design.site_name}
                 back={{ href: adminUrl('taste/library'), label: 'Library' }}

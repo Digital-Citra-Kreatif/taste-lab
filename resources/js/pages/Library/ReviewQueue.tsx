@@ -34,6 +34,7 @@ import {
     type DesignCardItem,
     type EffectiveDesignAttribute,
 } from '@/lib/libraryTypes.ts';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 interface SimilarCandidate {
     id: string;
@@ -191,6 +192,7 @@ export default function LibraryReviewQueue({
 
     return (
         <div className="taste:flex taste:flex-col taste:gap-5">
+            <DemoModeBadge />
             <PageHeader
                 title="Review queue"
                 back={{ href: adminUrl('taste/library'), label: 'Library' }}

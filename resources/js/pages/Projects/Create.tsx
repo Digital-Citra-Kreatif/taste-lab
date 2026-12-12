@@ -2,6 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { adminUrl } from '@imajiner/admin-sdk';
 import { PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { ProjectForm, type ProjectFormValues } from '@/components/ProjectForm.tsx';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 export default function ProjectsCreate({ industries }: { industries: Record<string, string> }) {
     useBreadcrumbs([
@@ -22,6 +23,7 @@ export default function ProjectsCreate({ industries }: { industries: Record<stri
 
     return (
         <div className="taste:flex taste:flex-col taste:gap-6">
+            <DemoModeBadge />
             <Head title="New project" />
 
             <PageHeader

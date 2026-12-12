@@ -3,6 +3,7 @@ import { adminUrl } from '@imajiner/admin-sdk';
 import { PageHeader, useBreadcrumbs } from '@imajiner/admin-sdk/ui';
 import { ProjectForm, type ProjectFormValues } from '@/components/ProjectForm.tsx';
 import type { ProjectItem } from '@/types/projects.ts';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 export default function ProjectsEdit({
     project,
@@ -30,6 +31,7 @@ export default function ProjectsEdit({
 
     return (
         <div className="taste:flex taste:flex-col taste:gap-6">
+            <DemoModeBadge />
             <Head title={`Edit ${project.name}`} />
 
             <PageHeader

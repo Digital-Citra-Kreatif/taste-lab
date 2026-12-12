@@ -39,6 +39,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Offline Demo Mode (TASTE_FAKE_AI)
+    |--------------------------------------------------------------------------
+    |
+    | When true, TierClient / DecisionsRunner / EmbeddingsClient are bound
+    | to deterministic fake implementations (no paid model calls). Local
+    | development and the pilot rehearsal only: the AI service provider
+    | refuses to boot in production while this is enabled.
+    |
+    */
+
+    'fake_ai' => (bool) env('TASTE_FAKE_AI', false),
+
+    'demo' => [
+        'admin_email' => env('TASTE_DEMO_ADMIN_EMAIL', 'admin@taste-lab.local'),
+        'admin_password' => env('TASTE_DEMO_ADMIN_PASSWORD', 'demo-admin-123'),
+        'admin_name' => env('TASTE_DEMO_ADMIN_NAME', 'Demo Admin'),
+        'designs' => (int) env('TASTE_DEMO_DESIGNS', 120),
+        'embedding_dims' => (int) env('TASTE_FAKE_EMBEDDING_DIMS', 32),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | AI Providers (SPEC §11.2)
     |--------------------------------------------------------------------------
     |

@@ -12,6 +12,7 @@ import {
     useBreadcrumbs,
     useUnsavedChanges,
 } from '@imajiner/admin-sdk/ui';
+import { DemoModeBadge } from '@/components/DemoModeBadge.tsx';
 
 type Props = {
     title: string;
@@ -55,6 +56,7 @@ export default function TasteSettingsEdit({
 
     return (
         <SettingsLayout items={settingsNav} current="taste">
+            <DemoModeBadge />
             <Head title={title} />
             <form onSubmit={submit} className="taste:flex taste:max-w-5xl taste:flex-col taste:gap-6">
                 <PageHeader
