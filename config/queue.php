@@ -73,6 +73,19 @@ return [
             'after_commit' => false,
         ],
 
+        // Dedicated Create queue: RunCreateJob allows 1800s, so the lease
+        // (retry_after) must exceed the job timeout or a second worker can
+        // reserve the job while the first is still running.
+        'create' => [
+            'driver' => env('CREATE_QUEUE_DRIVER', env('QUEUE_CONNECTION', 'database')),
+            'connection' => env('CREATE_QUEUE_CONNECTION_NAME'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => env('TASTE_CREATE_QUEUE', 'create'),
+            'retry_after' => (int) env('CREATE_QUEUE_RETRY_AFTER', 2100),
+            'block_for' => 0,
+            'after_commit' => false,
+        ],
+
         'deferred' => [
             'driver' => 'deferred',
         ],
