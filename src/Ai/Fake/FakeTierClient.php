@@ -311,7 +311,7 @@ class FakeTierClient extends TierClient
             'unclear' => $unclear,
             'tensions' => [],
             'tokens_direction' => [
-                'type' => 'Follow the liked type traits ('.implode(', ', array_map(static fn (array $l): string => $l['attribute'].':'.$l['value'], array_slice($likes, 0, 2))).').',
+                'type' => 'Follow the liked type traits ('.implode(', ', array_map(fn (array $l): string => $this->humanize($l['attribute'].':'.$l['value']), array_slice($likes, 0, 2))).').',
                 'palette' => 'Stay close to the palettes of the liked references.',
                 'spacing' => 'Match the density and whitespace of the liked references.',
                 'radius' => 'Match the corner treatment of the liked references.',
@@ -336,15 +336,19 @@ class FakeTierClient extends TierClient
 
         $likedTraits = array_keys($traitMap);
         $projectName = (string) ($project['name'] ?? 'the project');
+        $likedLabels = $this->traitLabels(array_slice($likedTraits, 0, 6));
         $concept = sprintf(
             'A new direction for %s synthesised from %s, keeping the warm discipline of the references without copying any single one.',
             $projectName,
-            $likedTraits !== [] ? implode(', ', array_map(fn (string $t): string => $this->humanize($t), array_slice($likedTraits, 0, 3))) : 'several references',
+            $likedLabels !== [] ? implode(', ', array_slice($likedLabels, 0, 3)) : 'several references',
         );
 
         $bans = [];
         foreach ($disliked as $trait) {
-            $bans[] = 'no '.strtolower($this->humanize((string) $trait));
+            $label = $this->humanize((string) $trait);
+            if ($label !== '') {
+                $bans[] = 'no '.strtolower($label);
+            }
         }
         if ($bans === []) {
             $bans[] = 'no layout copied from a single reference';
@@ -444,26 +448,62 @@ class FakeTierClient extends TierClient
             }
         }
 
-        $defaults = ['#f7f2ea', '#1d1710', '#b5502a', '#6b6259'];
-        foreach ($defaults as $hex) {
-            if (! in_array($hex, $hexes, true)) {
-                $hexes[] = $hex;
+        // Assign roles by luminance/saturation, never by collection order:
+        // the first reference colour is often a dark brand colour, which
+        // used to become the page background under equally dark text.
+        $fallback = [
+            'background' => '#f7f2ea',
+            'text' => '#1d1710',
+            'accent' => '#b5502a',
+            'muted' => '#6b6259',
+        ];
+
+        $byLuminance = $hexes;
+        usort($byLuminance, fn (string $a, string $b): int => $this->relativeLuminance($b) <=> $this->relativeLuminance($a));
+
+        $background = $fallback['background'];
+        foreach ($byLuminance as $hex) {
+            if ($this->relativeLuminance($hex) >= 0.5) {
+                $background = $hex;
+                break;
             }
         }
 
-        $roles = ['background', 'text', 'accent', 'muted'];
-        $names = ['paper', 'ink', 'accent', 'muted'];
-
-        $palette = [];
-        foreach (array_slice($hexes, 0, 4) as $index => $hex) {
-            $palette[] = [
-                'name' => $names[$index] ?? ('color-'.($index + 1)),
-                'hex' => $hex,
-                'role' => $roles[$index] ?? 'muted',
-            ];
+        $text = $fallback['text'];
+        foreach (array_reverse($byLuminance) as $hex) {
+            if ($hex !== $background && $this->relativeLuminance($hex) <= 0.25
+                && $this->contrastRatio($hex, $background) >= 4.5) {
+                $text = $hex;
+                break;
+            }
         }
 
-        return $palette;
+        $saturation = function (string $hex): float {
+            $rgb = $this->hexToRgb($hex) ?? [0, 0, 0];
+
+            return (max($rgb) - min($rgb)) / 255;
+        };
+
+        $accentCandidates = array_values(array_filter(
+            $hexes,
+            fn (string $hex): bool => $hex !== $background && $hex !== $text,
+        ));
+        usort($accentCandidates, fn (string $a, string $b): int => $saturation($b) <=> $saturation($a));
+
+        $accent = $this->meetContrast($accentCandidates[0] ?? $fallback['accent'], $background, 4.5);
+
+        $mutedCandidates = array_values(array_filter(
+            $hexes,
+            fn (string $hex): bool => $hex !== $background && $hex !== $text && $hex !== ($accentCandidates[0] ?? null),
+        ));
+        $muted = $this->meetContrast($mutedCandidates[0] ?? $fallback['muted'], $background, 4.5);
+
+        return [
+            ['name' => 'paper', 'hex' => $background, 'role' => 'background'],
+            ['name' => 'ink', 'hex' => $this->meetContrast($text, $background, 4.5), 'role' => 'text'],
+            ['name' => 'accent', 'hex' => $accent, 'role' => 'accent'],
+            ['name' => 'muted', 'hex' => $muted, 'role' => 'muted'],
+        ];
     }
 
     private function directionHtml(string $prompt): string
@@ -482,14 +522,42 @@ class FakeTierClient extends TierClient
             }
         }
 
-        $bg = $byRole['background'] ?? '#f7f2ea';
-        $ink = $byRole['text'] ?? '#1d1710';
-        $accent = $byRole['accent'] ?? '#b5502a';
+        // Never trust palette roles blindly: a dark "background" with dark
+        // "text" (or a pale accent on a pale ground) renders unreadable.
+        // Validate every hex and bend ink/accent/muted until each meets
+        // a 4.5:1 contrast ratio against the background.
+        $bg = $this->hexToRgb((string) ($byRole['background'] ?? '')) !== null
+            ? (string) $byRole['background']
+            : '#f7f2ea';
+        $ink = $this->meetContrast(
+            $this->hexToRgb((string) ($byRole['text'] ?? '')) !== null ? (string) $byRole['text'] : '#1d1710',
+            $bg,
+            4.5,
+        );
+        $accent = $this->meetContrast(
+            $this->hexToRgb((string) ($byRole['accent'] ?? '')) !== null ? (string) $byRole['accent'] : '#b5502a',
+            $bg,
+            4.5,
+        );
+        $muted = $this->meetContrast(
+            $this->hexToRgb((string) ($byRole['muted'] ?? '')) !== null ? (string) $byRole['muted'] : $ink,
+            $bg,
+            4.5,
+        );
+        $onAccent = $this->contrastRatio('#ffffff', $accent) >= 4.5
+            ? '#ffffff'
+            : $this->meetContrast('#ffffff', $accent, 4.5);
+        $accentTintRgb = $this->blendRgb($this->hexToRgb($accent) ?? [181, 80, 42], 0.45);
+        $accentTint = sprintf('#%02x%02x%02x', $accentTintRgb[0], $accentTintRgb[1], $accentTintRgb[2]);
 
         $typography = is_array($brief['typography'] ?? null) ? $brief['typography'] : [];
         $families = is_array($typography['families'] ?? null) ? $typography['families'] : ['Fraunces', 'Inter'];
-        $display = (string) ($families[0] ?? 'Georgia');
-        $sans = (string) ($families[1] ?? 'Inter');
+        $cleanFamily = static fn (string $family): string => trim((string) preg_replace('/[^A-Za-z0-9 ,\\-]/', '', $family));
+        $display = $cleanFamily((string) ($families[0] ?? 'Georgia')) ?: 'Georgia';
+        $sans = $cleanFamily((string) ($families[1] ?? 'Inter')) ?: 'Inter';
+        $imagery = is_string($brief['imagery'] ?? null) && $brief['imagery'] !== ''
+            ? (string) $brief['imagery']
+            : 'Warm editorial photography with soft daylight, cropped to the layout grid.';
         $sections = is_array($brief['sections'] ?? null) ? $brief['sections'] : [];
         $sectionHtml = '';
         foreach ($sections as $section) {
@@ -500,7 +568,9 @@ class FakeTierClient extends TierClient
                 ? implode(' ', array_map(static fn (mixed $p): string => (string) $p, $section['copy_points']))
                 : '';
 
-            $sectionHtml .= '<section><h2>'.$this->esc((string) ($section['name'] ?? '')).'</h2>'
+            $slug = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower((string) ($section['name'] ?? ''))), '-');
+
+            $sectionHtml .= '<section'.($slug !== '' ? ' id="'.$this->esc($slug).'"' : '').'><h2>'.$this->esc((string) ($section['name'] ?? '')).'</h2>'
                 .'<p>'.$this->esc((string) ($section['purpose'] ?? '')).'</p>'
                 .($points !== '' ? '<p>'.$this->esc($points).'</p>' : '')
                 .'</section>';
@@ -509,10 +579,12 @@ class FakeTierClient extends TierClient
             $sectionHtml = '<section><h2>Overview</h2><p>'.$this->esc($concept).'</p></section>';
         }
 
-        $leanText = $leaning !== []
-            ? 'Leans on: '.implode(', ', array_map(fn (mixed $t): string => $this->humanize((string) $t), $leaning)).'.'
+        $leanLabels = $this->traitLabels($leaning);
+        $leanText = $leanLabels !== []
+            ? 'Leans on: '.implode(', ', $leanLabels).'.'
             : '';
 
+        $leanHtml = $leanText !== '' ? '<p class="traits">'.$this->esc($leanText).'</p>' : '';
         $layoutClass = $index % 2 === 0 ? 'split' : 'stacked';
 
         return <<<HTML
@@ -522,26 +594,57 @@ class FakeTierClient extends TierClient
 <meta charset="utf-8">
 <title>Direction {$index}</title>
 <style>
+* { box-sizing:border-box; }
 body { margin:0; font-family:'{$sans}',sans-serif; background:{$bg}; color:{$ink}; }
-.hero { padding:96px 64px 48px; }
-.hero.split { display:grid; grid-template-columns:1.2fr .8fr; gap:48px; align-items:end; }
+nav.topbar { display:flex; align-items:center; justify-content:space-between; gap:24px; padding:20px 64px; border-bottom:1px solid {$muted}; }
+nav.topbar .brand { font-family:'{$display}',serif; font-size:20px; font-weight:700; }
+nav.topbar .links { display:flex; gap:28px; font-size:14px; }
+nav.topbar a { color:{$ink}; text-decoration:none; }
+.hero { display:grid; grid-template-columns:1.15fr .85fr; gap:48px; align-items:center; padding:56px 64px 64px; }
+.hero.stacked { grid-template-columns:1fr; }
+p.kicker { color:{$accent}; font-size:13px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; margin:0 0 18px; }
 h1 { font-family:'{$display}',serif; font-size:56px; line-height:1.05; margin:0 0 24px; }
-.accent { color:{$accent}; }
-p.lede { font-size:20px; line-height:1.5; max-width:34em; }
-p.traits { color:{$accent}; font-size:14px; letter-spacing:.04em; }
-section { padding:48px 64px; border-top:1px solid {$ink}; }
+p.lede { font-size:20px; line-height:1.5; max-width:34em; margin:0 0 28px; }
+p.traits { color:{$accent}; font-size:14px; letter-spacing:.02em; margin:0 0 28px; }
+.actions { display:flex; flex-wrap:wrap; gap:14px; }
+a.button { display:inline-block; padding:13px 26px; border-radius:999px; background:{$accent}; color:{$onAccent}; font-size:15px; font-weight:600; text-decoration:none; }
+a.button.ghost { background:transparent; color:{$ink}; border:1px solid {$ink}; }
+figure.visual { margin:0; }
+.visual .frame { height:340px; border-radius:18px; background:linear-gradient(150deg, {$accentTint}, {$accent}); position:relative; overflow:hidden; }
+.visual .arch { position:absolute; left:18%; right:18%; top:22%; bottom:0; border-radius:999px 999px 0 0; background:{$accentTint}; opacity:.85; }
+.visual .sun { position:absolute; width:110px; height:110px; border-radius:50%; background:{$bg}; right:14%; top:12%; }
+.visual figcaption { color:{$muted}; font-size:13px; margin-top:12px; }
+section { padding:48px 64px; border-top:1px solid {$muted}; }
+section p { font-size:17px; line-height:1.55; max-width:42em; }
 h2 { font-family:'{$display}',serif; font-size:28px; margin:0 0 12px; }
+footer { padding:28px 64px 40px; border-top:1px solid {$muted}; color:{$muted}; font-size:13px; }
+@media (max-width:760px) {
+nav.topbar { padding:16px 24px; }
+nav.topbar .links { gap:16px; font-size:13px; }
+.hero, .hero.stacked { grid-template-columns:1fr; padding:36px 24px 44px; gap:32px; }
+h1 { font-size:36px; }
+.visual .frame { height:240px; }
+section { padding:36px 24px; }
+footer { padding:24px 24px 32px; }
+}
 </style>
 </head>
-<body>
-<header class="hero {$layoutClass}">
+<body id="top">
+<nav class="topbar"><span class="brand">Studio</span><span class="links"><a href="#work">Work</a><a href="#about">About</a><a href="#contact">Contact</a></span></nav>
+<header class="hero {$layoutClass}" id="hero">
 <div>
+<p class="kicker">Direction {$index} — concept</p>
 <h1>Direction {$index}: a considered opening</h1>
 <p class="lede">{$this->esc($concept)}</p>
+{$leanHtml}
+<div class="actions"><a class="button" href="#work">See featured work</a><a class="button ghost" href="#contact">Start a project</a></div>
 </div>
-<div><p class="traits">{$this->esc($leanText)}</p></div>
+<figure class="visual"><div class="frame"><div class="sun"></div><div class="arch"></div></div><figcaption>{$this->esc($imagery)}</figcaption></figure>
 </header>
+<main>
 {$sectionHtml}
+</main>
+<footer><p>Direction {$index} — synthesised from several references, never copied from one.</p></footer>
 </body>
 </html>
 HTML;
@@ -666,13 +769,211 @@ HTML;
         return is_array($decoded) ? $decoded : [];
     }
 
+    /**
+     * Readable, de-duplicated labels for feature keys, dropping the
+     * intercept and any key that humanizes to nothing.
+     *
+     * @param  array<mixed>  $traits
+     * @return list<string>
+     */
+    private function traitLabels(array $traits): array
+    {
+        $labels = [];
+
+        foreach ($traits as $trait) {
+            if (! is_string($trait)) {
+                continue;
+            }
+
+            $label = $this->humanize($trait);
+
+            if ($label !== '' && ! in_array($label, $labels, true)) {
+                $labels[] = $label;
+            }
+        }
+
+        return $labels;
+    }
+
+    /**
+     * Readable label for a feature key (`attribute`, `attribute:value`, or
+     * a bare score/tag feature such as `density`), using the taxonomy v1
+     * attribute and option/scale labels. The intercept (`bias`/`_bias`)
+     * is not a design trait and yields an empty string so callers can
+     * filter it out; unknown keys fall back to a single headline of the
+     * key — never the value repeated next to the key (`Density density`).
+     */
     private function humanize(string $feature): string
     {
-        $parts = explode(':', $feature, 2);
-        $value = str_replace('_', ' ', $parts[1] ?? $parts[0]);
-        $label = str_replace('_', ' ', $parts[0]);
+        $feature = trim($feature);
 
-        return trim(ucfirst($value).' '.$label);
+        if ($feature === '' || $feature === 'bias' || $feature === '_bias') {
+            return '';
+        }
+
+        $parts = explode(':', $feature, 2);
+        $attribute = trim($parts[0]);
+        $rawValue = isset($parts[1]) ? trim($parts[1]) : null;
+
+        $taxonomy = $this->taxonomyLabels()[$attribute] ?? null;
+        $label = $taxonomy['label']
+            ?? trim(ucfirst(str_replace('_', ' ', $attribute)));
+
+        if ($rawValue === null || $rawValue === '') {
+            return $label;
+        }
+
+        $valueLabel = $taxonomy['options'][$rawValue]
+            ?? $taxonomy['scale_labels'][$rawValue]
+            ?? trim(ucfirst((string) preg_replace('/\b3d\b/i', '3D', str_replace('_', ' ', $rawValue))));
+
+        if ($label === '' || strcasecmp($valueLabel, $label) === 0) {
+            return $label !== '' ? $label : $valueLabel;
+        }
+
+        return $label.': '.$valueLabel;
+    }
+
+    /**
+     * Taxonomy v1 labels keyed by attribute key, read from the seeder
+     * definition so demo copy always uses the canonical taxonomy labels.
+     *
+     * @return array<string, array{label: string, options: array<string, string>, scale_labels: array<string, string>}>
+     */
+    private function taxonomyLabels(): array
+    {
+        static $cache = null;
+
+        if ($cache !== null) {
+            return $cache;
+        }
+
+        $cache = [];
+        $path = dirname(__DIR__, 3).'/database/seeders/taxonomy_v1.php';
+
+        if (! is_file($path)) {
+            return $cache;
+        }
+
+        $definitions = require $path;
+
+        if (! is_array($definitions)) {
+            return $cache;
+        }
+
+        foreach ($definitions as $definition) {
+            if (! is_array($definition)) {
+                continue;
+            }
+
+            $key = $definition['key'] ?? null;
+            $label = $definition['label'] ?? null;
+
+            if (! is_string($key) || ! is_string($label)) {
+                continue;
+            }
+
+            $options = [];
+            if (is_array($definition['options'] ?? null)) {
+                foreach ($definition['options'] as $optionKey => $optionLabel) {
+                    if (is_string($optionLabel)) {
+                        $options[(string) $optionKey] = $optionLabel;
+                    }
+                }
+            }
+
+            $scaleLabels = [];
+            $scale = $definition['scale'] ?? null;
+            if (is_array($scale) && is_array($scale['labels'] ?? null)) {
+                foreach ($scale['labels'] as $level => $levelLabel) {
+                    if (is_string($levelLabel)) {
+                        $scaleLabels[(string) $level] = $levelLabel;
+                    }
+                }
+            }
+
+            $cache[$key] = [
+                'label' => $label,
+                'options' => $options,
+                'scale_labels' => $scaleLabels,
+            ];
+        }
+
+        return $cache;
+    }
+
+    /**
+     * @return array{0: int, 1: int, 2: int}|null
+     */
+    private function hexToRgb(string $hex): ?array
+    {
+        if (preg_match('/^#([0-9a-fA-F]{6})$/', trim($hex), $matches) !== 1) {
+            return null;
+        }
+
+        return [
+            (int) hexdec(substr($matches[1], 0, 2)),
+            (int) hexdec(substr($matches[1], 2, 2)),
+            (int) hexdec(substr($matches[1], 4, 2)),
+        ];
+    }
+
+    /**
+     * WCAG relative luminance of a 6-digit hex color (0 black .. 1 white).
+     */
+    private function relativeLuminance(string $hex): float
+    {
+        $rgb = $this->hexToRgb($hex) ?? [0, 0, 0];
+
+        $channel = static fn (int $value): float => ($value / 255) <= 0.03928
+            ? ($value / 255) / 12.92
+            : ((($value / 255) + 0.055) / 1.055) ** 2.4;
+
+        return 0.2126 * $channel($rgb[0]) + 0.7152 * $channel($rgb[1]) + 0.0722 * $channel($rgb[2]);
+    }
+
+    private function contrastRatio(string $first, string $second): float
+    {
+        $l1 = $this->relativeLuminance($first);
+        $l2 = $this->relativeLuminance($second);
+
+        return (max($l1, $l2) + 0.05) / (min($l1, $l2) + 0.05);
+    }
+
+    /**
+     * Blend $hex toward black (on light grounds) or white (on dark
+     * grounds) in small steps until it reaches the contrast ratio
+     * against $against. Guarantees demo direction text is readable
+     * whatever palette the references contributed.
+     */
+    private function meetContrast(string $hex, string $against, float $minimum): string
+    {
+        $rgb = $this->hexToRgb($hex) ?? [0, 0, 0];
+        $target = $this->relativeLuminance($against) > 0.5 ? [0, 0, 0] : [255, 255, 255];
+
+        $current = $hex;
+
+        for ($i = 0; $i < 24 && $this->contrastRatio($current, $against) < $minimum; $i++) {
+            foreach ($rgb as $index => $value) {
+                $rgb[$index] = (int) round($value + (($target[$index] - $value) * 0.12));
+            }
+            $current = sprintf('#%02x%02x%02x', $rgb[0], $rgb[1], $rgb[2]);
+        }
+
+        return $current;
+    }
+
+    /**
+     * @param  array{0: int, 1: int, 2: int}  $rgb
+     * @return array{0: int, 1: int, 2: int}
+     */
+    private function blendRgb(array $rgb, float $towardWhite): array
+    {
+        return [
+            (int) round($rgb[0] + ((255 - $rgb[0]) * $towardWhite)),
+            (int) round($rgb[1] + ((255 - $rgb[1]) * $towardWhite)),
+            (int) round($rgb[2] + ((255 - $rgb[2]) * $towardWhite)),
+        ];
     }
 
     private function esc(string $value): string

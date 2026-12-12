@@ -897,9 +897,9 @@ function SwipePage({
     if (!session || !initialState) {
         return (
             <>
-            <DemoModeBadge />
                 <Head title={`${project.name} — Swipe`} />
-                <div className="taste:flex taste:min-h-dvh taste:items-center taste:justify-center taste:bg-background taste:p-4">
+                <div className="taste:flex taste:min-h-dvh taste:flex-col taste:items-center taste:justify-center taste:gap-4 taste:bg-background taste:p-4">
+                    <DemoModeBadge />
                     <Card className="taste:w-full taste:max-w-md taste:shadow-card">
                         <CardHeader>
                             <CardTitle>No active evaluation session</CardTitle>
@@ -920,7 +920,6 @@ function SwipePage({
 
     return (
         <>
-            <DemoModeBadge />
             <Head title={`${project.name} — Swipe`} />
 
             <div
@@ -1013,6 +1012,10 @@ function SwipePage({
                         )}
                     </div>
                 </header>
+
+                <div className="taste:flex taste:shrink-0 taste:justify-center taste:px-3 taste:pt-2.5">
+                    <DemoModeBadge />
+                </div>
 
                 {actionError && (
                     <div

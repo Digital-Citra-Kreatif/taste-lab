@@ -173,7 +173,7 @@ final readonly class CreateRunService
             $dislikedTraits = [];
 
             foreach ($weights as $feature => $mean) {
-                if ($feature === 'bias' || ! is_numeric($mean)) {
+                if ($feature === 'bias' || $feature === '_bias' || ! is_numeric($mean)) {
                     continue;
                 }
 

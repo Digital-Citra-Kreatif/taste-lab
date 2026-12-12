@@ -146,6 +146,54 @@ it('generates direction HTML and PNG images offline', function (): void {
         ->and($image->images?->first()?->mime())->toBe('image/png');
 });
 
+it('uses readable taxonomy labels and a contrast-safe palette in demo directions', function (): void {
+    $tiers = new FakeTierClient;
+
+    $briefSchema = static fn (JsonSchema $schema): array => [
+        'concept' => $schema->string()->required(),
+    ];
+
+    $briefPrompt = "Design brief request:\n".json_encode([
+        'project' => ['name' => 'Demo Project'],
+        'trait_map' => [
+            'type_primary:mixed' => ['reference_id' => 'ref-a', 'score' => 0.9],
+            'imagery:3d_render' => ['reference_id' => 'ref-b', 'score' => 0.8],
+            'density' => ['reference_id' => 'ref-a', 'score' => 0.7],
+            'bias' => ['reference_id' => 'ref-b', 'score' => 0.6],
+        ],
+        'disliked_traits' => ['corners'],
+        'references' => [
+            ['branding' => ['colors' => [['value' => '#18181b']]]],
+            ['branding' => ['colors' => [['value' => '#27272a']]]],
+        ],
+    ], JSON_PRETTY_PRINT);
+
+    $brief = $tiers->runStructured('create', 'create_brief', $briefPrompt, $briefSchema)->structured ?? [];
+
+    expect($brief['palette'][0]['hex'] ?? null)->toBe('#f7f2ea')
+        ->and($brief['concept'] ?? '')->toContain('Primary typography: Mixed')
+        ->and($brief['concept'] ?? '')->not->toContain('Density density')
+        ->and($brief['concept'] ?? '')->not->toContain('bias bias');
+
+    $directionPrompt = "Page direction request (direction #1):\n".json_encode([
+        'direction_index' => 1,
+        'leaning_traits' => ['type_primary:mixed', 'imagery:3d_render', 'density', 'bias', '_bias'],
+        'brief' => [
+            'concept' => (string) ($brief['concept'] ?? 'Demo concept.'),
+            'palette' => $brief['palette'] ?? [],
+            'typography' => ['families' => ['Fraunces', 'Inter']],
+            'sections' => [['name' => 'Hero', 'purpose' => 'Introduce the offer', 'copy_points' => ['A clear headline']]],
+        ],
+    ])."\n\nLean explicitly on these traits.";
+
+    $html = $tiers->run('create', 'create_direction', $directionPrompt)->text;
+
+    expect($html)->toContain('Leans on: Primary typography: Mixed, Primary imagery: 3D / render, Visual density.')
+        ->and($html)->not->toContain('Density density')
+        ->and($html)->not->toContain('bias bias')
+        ->and($html)->toContain('background:#f7f2ea');
+});
+
 it('answers decisions coherently: visual style, quality gate and clone check', function (): void {
     $runner = new FakeDecisionsRunner;
 

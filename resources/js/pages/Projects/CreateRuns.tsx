@@ -8,6 +8,7 @@ import type { ProjectItem } from '@/types/projects.ts';
 
 interface CloneEntry {
     design_id: string;
+    site_name?: string | null;
     cosine?: number;
     is_near_copy?: number;
     layout_similarity?: number;
@@ -50,6 +51,7 @@ interface Direction {
     mobile_url: string;
     html_url: string;
     leaning_traits: string[];
+    leaning_trait_labels?: string[];
     clone_check: CloneCheck | null;
     clone_status?: string | null;
     export_blocked?: boolean;
@@ -72,10 +74,11 @@ interface Run {
     status_url?: string;
     trait_map: {
         attribution?: string;
-        traits?: Record<string, { reference_id: string; score: number }>;
+        traits?: Record<string, { reference_id: string; score: number; label?: string }>;
         citations?: Record<string, number>;
         uncovered_traits?: string[];
         disliked_traits?: string[];
+        disliked_trait_labels?: string[];
     } | null;
     directions: Direction[];
     tokens_json_url: string;
@@ -255,7 +258,9 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, c
                                             Planned inspiration for the generator, not verified attribution of what the output used.
                                         </p>
                                         <div className="taste:flex taste:flex-wrap taste:gap-2">
-                                            {Object.entries(run.trait_map.traits).map(([trait, entry]) => {
+                                            {Object.entries(run.trait_map.traits)
+                                                .filter(([, entry]) => entry.label !== '')
+                                                .map(([trait, entry]) => {
                                                 const ref = references[entry.reference_id];
                                                 return (
                                                     <span key={trait} className="taste:inline-flex taste:items-center taste:gap-1.5 taste:rounded-full taste:border taste:px-2.5 taste:py-1 taste:text-xs">
@@ -263,7 +268,7 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, c
                                                             <img src={ref.thumb_url} alt="" className="taste:size-5 taste:rounded-sm taste:object-cover" />
                                                         ) : null}
                                                         <span>
-                                                            {trait} — intended influence from <strong>{ref?.site_name ?? entry.reference_id}</strong>
+                                                            {entry.label || trait} — intended influence from <strong>{ref?.site_name ?? 'a reference'}</strong>
                                                         </span>
                                                     </span>
                                                 );
@@ -271,19 +276,19 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, c
                                         </div>
                                         {run.trait_map.disliked_traits?.length ? (
                                             <p className="taste:mt-2 taste:text-xs taste:text-muted-foreground">
-                                                Banned by dislikes: {run.trait_map.disliked_traits.join(', ')}
+                                                Banned by dislikes: {(run.trait_map.disliked_trait_labels?.length ? run.trait_map.disliked_trait_labels : run.trait_map.disliked_traits).join(', ')}
                                             </p>
                                         ) : null}
                                     </div>
                                 ) : null}
 
                                 {run.directions.map((direction) => (
-                                    <div key={direction.id} className="taste:flex taste:flex-col taste:gap-4 taste:border-t taste:pt-6">
+                                    <div key={direction.id} className="taste:flex taste:flex-col taste:gap-4 taste:border-t taste:pt-6 taste:scroll-mt-28">
                                         <div className="taste:flex taste:flex-wrap taste:items-center taste:gap-3">
                                             <h3 className="taste:text-base taste:font-semibold">{direction.title}</h3>
                                             {cloneBadge(direction.clone_check, direction.status)}
                                             <span className="taste:text-xs taste:text-muted-foreground">
-                                                Intended to lean on: {direction.leaning_traits.join(', ') || '—'}
+                                                Intended to lean on: {(direction.leaning_trait_labels?.length ? direction.leaning_trait_labels : direction.leaning_traits).join(', ') || '—'}
                                             </span>
                                         </div>
 
@@ -296,7 +301,7 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, c
                                                         sandbox=""
                                                         referrerPolicy="no-referrer"
                                                         loading="lazy"
-                                                        className="taste:h-[480px] taste:w-full taste:rounded-lg taste:border"
+                                                        className="taste:h-[480px] taste:w-full taste:rounded-lg taste:border taste:bg-white"
                                                     />
                                                     <img
                                                         src={direction.fold_url}
@@ -330,7 +335,7 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, c
                                                             ) : null}
                                                             {(direction.clone_check.nearest_references ?? []).map((entry) => (
                                                                 <p key={entry.design_id}>
-                                                                    {references[entry.design_id]?.site_name ?? entry.design_id}: cosine{' '}
+                                                                    {references[entry.design_id]?.site_name ?? entry.site_name ?? 'A reference'}: cosine{' '}
                                                                     {entry.cosine?.toFixed(3) ?? '—'}
                                                                     {entry.is_near_copy != null ? ` · near-copy ${entry.is_near_copy.toFixed(2)}` : ''}
                                                                     {entry.layout_similarity != null ? ` · layout ${entry.layout_similarity}/5` : ''}
@@ -338,7 +343,7 @@ export default function ProjectsCreateRuns({ project, canManage, canRunCreate, c
                                                                 </p>
                                                             ))}
                                                             {(direction.clone_check.warnings ?? []).map((warning) => (
-                                                                <p key={warning} className="taste:text-destructive">{warning}</p>
+                                                                <p key={warning}>{warning}</p>
                                                             ))}
                                                             {direction.clone_check.review ? (
                                                                 <p>

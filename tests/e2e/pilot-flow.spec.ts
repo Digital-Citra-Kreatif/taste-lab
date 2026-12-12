@@ -41,6 +41,7 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
     await page.goto('/admin/taste/projects');
     await expect(page.getByText('Projects', { exact: true }).first()).toBeVisible();
     await expect(page.getByTestId('demo-mode-badge')).toBeVisible();
+    await page.waitForTimeout(800);
     await shot(page, viewport, 'projects');
 
     // Create a project.
@@ -49,6 +50,10 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
     await page.locator('#project-brief').fill(
         '## Goal\nFlagship marketing site for the pilot rehearsal.\n\n## Pages\n- Home\n- Work\n- About',
     );
+    // Filling the form scrolls the page; return to the top so the
+    // in-flow demo badge is not captured under the sticky header.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(300);
     await shot(page, viewport, 'create-project');
     await page.getByRole('button', { name: /Create project|Save/ }).click({ timeout: 15_000 });
     // Wait for the project show URL (not the /projects/create form URL).
@@ -83,10 +88,12 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
 
     await expect(like).toBeVisible();
     await expect(page.getByTestId('demo-mode-badge')).toBeVisible();
-    // Wait for the first card image to actually load (blur placeholder -> image).
+    // Wait for the first card image to actually load and finish its
+    // blur-placeholder fade-in (blur placeholder -> opaque image).
     await page.waitForFunction(() => {
         const img = document.querySelector('[data-testid="swipe-card"] img[alt="Website fold screenshot"]');
-        return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0;
+        return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0
+            && getComputedStyle(img).opacity === '1';
     }, undefined, { timeout: 20_000 }).catch(() => undefined);
     await expectNoHorizontalOverflow(page);
     await shot(page, viewport, 'swipe-cold-start');
@@ -136,10 +143,6 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
 
         const continueButton = page.getByTestId('continue-round-button');
         if (await continueButton.isVisible().catch(() => false)) {
-            if (!roundBreakShot) {
-                await shot(page, viewport, 'swipe-round-break');
-                roundBreakShot = true;
-            }
             try {
                 await expect(continueButton).toBeEnabled({ timeout: 90_000 });
             } catch (error) {
@@ -152,6 +155,16 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
                     `Continue stayed disabled at round break. Blocker: ${blockerText}; card visible again: ${cardVisible}`,
                     { cause: error },
                 );
+            }
+            if (!roundBreakShot) {
+                // Let the round summary finish loading (skeleton shimmer -> findings).
+                await page.waitForFunction(
+                    () => !document.querySelector('.sunrice-shimmer'),
+                    undefined,
+                    { timeout: 15_000 },
+                ).catch(() => undefined);
+                await shot(page, viewport, 'swipe-round-break');
+                roundBreakShot = true;
             }
             await continueButton.click({ timeout: 15_000 });
             // Wait until the next round's card replaces the round-break view,
@@ -195,6 +208,8 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
     }
     await expect(page.getByRole('button', { name: 'Confirm profile' })).toBeVisible({ timeout: 60_000 });
     await expectNoHorizontalOverflow(page);
+    // Let the transient session toast clear so it does not cover the header.
+    await page.waitForTimeout(5000);
     await shot(page, viewport, 'profile-board');
 
     // Override: open the first trait chip, move it to Dislike, apply.
@@ -205,6 +220,7 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
     await dialog.getByRole('button', { name: 'Dislike', exact: true }).click();
     await dialog.getByRole('button', { name: 'Apply override' }).click();
     await expect(page.getByText('overrides', { exact: false }).first()).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(5000);
     await shot(page, viewport, 'profile-override');
 
     // Pin a moodboard reference ("This is exactly it").
@@ -216,6 +232,7 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
     // Confirm the profile.
     await page.getByRole('button', { name: 'Confirm profile' }).click();
     await expect(page.getByText(/Confirmed/).first()).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(5000);
     await shot(page, viewport, 'profile-confirmed');
 
     // Create run.
@@ -226,8 +243,17 @@ test('full pilot flow: project -> swipe -> profile -> create -> export', async (
     const foldShot = page.locator('img[alt*="fold screenshot"]').first();
     await expect(foldShot).toBeVisible({ timeout: 300_000 });
     await expect(page.getByText(/references synthesized/)).toBeVisible();
-    await foldShot.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(800);
+    // Frame the first direction preview itself (below the sticky admin
+    // header, which has scroll-margin on the direction block) rather
+    // than scrolling its fold screenshot to the viewport top.
+    const directionHeading = page.getByRole('heading', { name: /^Direction 1\b/ }).first();
+    // Align the heading to the top, then back off so the heading, its
+    // leaning line, and the preview frame clear the sticky admin header.
+    await directionHeading.evaluate((el) => {
+        el.scrollIntoView({ block: 'start' });
+        window.scrollBy(0, -140);
+    });
+    await page.waitForTimeout(5000);
     await expectNoHorizontalOverflow(page);
     await shot(page, viewport, 'create-review-sheet');
 

@@ -117,10 +117,9 @@ final readonly class CloneCheckService
                 $breached = true;
                 $failingReferenceId ??= $entry['design_id'];
                 $warnings[] = sprintf(
-                    'Embedding cosine %.4f with %s [%s] meets/exceeds the %.2f clone threshold.',
+                    'Embedding cosine %.4f with %s meets/exceeds the %.2f clone threshold.',
                     $entry['cosine'],
                     $entry['site_name'] ?? 'a library design',
-                    $entry['design_id'],
                     $maxCosine,
                 );
             }
@@ -138,7 +137,7 @@ final readonly class CloneCheckService
 
             if ($decision === null) {
                 $missingDecisionIds[] = $entry['design_id'];
-                $warnings[] = sprintf('Decisions comparison vs [%s] could not be completed (missing reference image or unavailable answer).', $entry['design_id']);
+                $warnings[] = sprintf('Decisions comparison vs %s could not be completed (missing reference image or unavailable answer).', $entry['site_name'] ?? 'a reference design');
 
                 continue;
             }
@@ -146,6 +145,7 @@ final readonly class CloneCheckService
             $attemptedDecisionComparisons++;
             $decisionResults[] = [
                 'design_id' => $entry['design_id'],
+                'site_name' => $entry['site_name'] ?? null,
                 'cosine' => $entry['cosine'],
                 ...$decision,
             ];
@@ -155,10 +155,9 @@ final readonly class CloneCheckService
             if (! $isCalibrated) {
                 $uncalibratedDecisionComparisons++;
                 $warnings[] = sprintf(
-                    'Decisions comparison vs [%s] used %s probabilities (source: %s) and does not count as a completed calibrated check.',
-                    $entry['design_id'],
+                    'Decisions comparison vs %s used %s probabilities and does not count as a completed calibrated check.',
+                    $entry['site_name'] ?? 'a reference design',
                     $decision['source'] === 'synthetic' ? 'synthetic' : 'fallback',
-                    $decision['source'],
                 );
 
                 continue;
@@ -173,8 +172,8 @@ final readonly class CloneCheckService
                 $breached = true;
                 $failingReferenceId ??= $entry['design_id'];
                 $warnings[] = sprintf(
-                    'Decisions check vs [%s]: is_near_copy %.2f, layout_similarity %d (thresholds %.2f / %d).',
-                    $entry['design_id'],
+                    'Decisions check vs %s: is_near_copy %.2f, layout_similarity %d (thresholds %.2f / %d).',
+                    $entry['site_name'] ?? 'a reference design',
                     $decision['is_near_copy'],
                     $decision['layout_similarity'],
                     $maxNearCopy,

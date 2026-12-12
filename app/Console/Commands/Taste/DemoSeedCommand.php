@@ -61,18 +61,59 @@ final class DemoSeedCommand extends Command
 
     protected $description = 'Seed taxonomy, a local admin, ~120 demo designs (real captures if present + generated) with fake-AI tags/embeddings, and one demo project.';
 
-    /** @var list<array{0: int, 1: int, 2: int}> */
-    private const array PALETTES = [
-        [247, 242, 234],
-        [24, 24, 27],
-        [180, 83, 9],
-        [30, 58, 95],
-        [61, 90, 70],
-        [232, 222, 200],
-        [88, 28, 35],
-        [15, 23, 42],
-        [120, 53, 15],
-        [236, 229, 220],
+    /**
+     * Demo website archetypes: each generated capture is a plausible,
+     * varied website fold (real headline copy, navigation, imagery
+     * blocks, cards) in the layout/voice of an archetype, so swipe
+     * rehearsals exercise real visual judgement instead of grey
+     * wireframe bars. Colours are [r,g,b] with an explicitly readable
+     * ink-on-background pairing per archetype.
+     *
+     * @var list<array{layout: string, brands: list<string>, bg: array{0: int, 1: int, 2: int}, surface: array{0: int, 1: int, 2: int}, ink: array{0: int, 1: int, 2: int}, muted: array{0: int, 1: int, 2: int}, accent: array{0: int, 1: int, 2: int}, accent2: array{0: int, 1: int, 2: int}, serif: bool, dark: bool}>
+     */
+    private const array ARCHETYPES = [
+        [
+            'layout' => 'editorial',
+            'brands' => ['Fieldnotes', 'Atelier Nord', 'The Morning Post'],
+            'bg' => [246, 241, 231], 'surface' => [255, 253, 248], 'ink' => [33, 26, 19],
+            'muted' => [111, 98, 87], 'accent' => [176, 80, 42], 'accent2' => [217, 164, 65],
+            'serif' => true, 'dark' => false,
+        ],
+        [
+            'layout' => 'dark-bento',
+            'brands' => ['Pulseboard', 'Hexlab', 'Mono&Co'],
+            'bg' => [20, 22, 29], 'surface' => [30, 34, 48], 'ink' => [242, 243, 245],
+            'muted' => [154, 163, 178], 'accent' => [163, 230, 53], 'accent2' => [129, 140, 248],
+            'serif' => false, 'dark' => true,
+        ],
+        [
+            'layout' => 'photo-hero',
+            'brands' => ['Trailhead', 'Summit Supply', 'Wander'],
+            'bg' => [243, 239, 230], 'surface' => [255, 255, 255], 'ink' => [23, 33, 28],
+            'muted' => [95, 109, 100], 'accent' => [47, 107, 79], 'accent2' => [232, 176, 75],
+            'serif' => false, 'dark' => false,
+        ],
+        [
+            'layout' => 'swiss',
+            'brands' => ['Bureau Zurich', 'Grid & Sons', 'Index'],
+            'bg' => [255, 255, 255], 'surface' => [244, 244, 240], 'ink' => [17, 17, 17],
+            'muted' => [90, 90, 90], 'accent' => [227, 6, 19], 'accent2' => [17, 17, 17],
+            'serif' => false, 'dark' => false,
+        ],
+        [
+            'layout' => 'commerce',
+            'brands' => ['Kiln & Co', 'Hollis Goods', 'Marlo'],
+            'bg' => [250, 246, 239], 'surface' => [255, 255, 255], 'ink' => [43, 33, 24],
+            'muted' => [133, 119, 104], 'accent' => [124, 74, 45], 'accent2' => [217, 199, 167],
+            'serif' => true, 'dark' => false,
+        ],
+        [
+            'layout' => 'saas',
+            'brands' => ['Relayflow', 'Datary', 'Northloop'],
+            'bg' => [238, 241, 246], 'surface' => [255, 255, 255], 'ink' => [22, 32, 46],
+            'muted' => [93, 107, 125], 'accent' => [37, 99, 235], 'accent2' => [6, 182, 212],
+            'serif' => false, 'dark' => false,
+        ],
     ];
 
     public function handle(AiCallLogger $logger, SimilarityIndex $similarity): int
@@ -482,24 +523,34 @@ final class DemoSeedCommand extends Command
                 }
             }
         } else {
-            $palette = self::PALETTES[$seedIndex % count(self::PALETTES)];
+            $archetype = $this->archetypeFor($seedIndex);
+            $toHex = static fn (array $rgb): string => sprintf('#%02x%02x%02x', $rgb[0], $rgb[1], $rgb[2]);
 
             $foldPng = $baseDir.'/fold.png';
-            $disk->put($foldPng, $this->compositionPng(960, 600, $palette, $seedIndex));
+            $disk->put($foldPng, $this->compositionPng(960, 600, $seedIndex));
             $fullPath = $baseDir.'/full.png';
-            $disk->put($fullPath, $this->compositionPng(960, 1400, $palette, $seedIndex));
+            $disk->put($fullPath, $this->compositionPng(960, 1400, $seedIndex));
             $mobilePath = $baseDir.'/mobile.png';
-            $disk->put($mobilePath, $this->compositionPng(390, 844, $palette, $seedIndex));
+            $disk->put($mobilePath, $this->compositionPng(390, 844, $seedIndex));
             $thumbPath = $baseDir.'/thumb.png';
-            $disk->put($thumbPath, $this->compositionPng(480, 300, $palette, $seedIndex));
+            $disk->put($thumbPath, $this->compositionPng(480, 300, $seedIndex));
             $htmlPath = null;
             $branding = [
                 'demo' => true,
                 'colors' => [
-                    ['value' => sprintf('#%02x%02x%02x', $palette[0], $palette[1], $palette[2])],
+                    ['value' => $toHex($archetype['bg']), 'role' => 'background'],
+                    ['value' => $toHex($archetype['ink']), 'role' => 'text'],
+                    ['value' => $toHex($archetype['accent']), 'role' => 'accent'],
+                    ['value' => $toHex($archetype['muted']), 'role' => 'muted'],
+                    'background' => $toHex($archetype['bg']),
+                    'primary' => $toHex($archetype['ink']),
+                    'accent' => $toHex($archetype['accent']),
                 ],
-                'fonts' => [
+                'fonts' => $archetype['serif'] ? [
                     ['family' => 'Fraunces', 'role' => 'heading'],
+                    ['family' => 'Inter', 'role' => 'body'],
+                ] : [
+                    ['family' => 'Inter', 'role' => 'heading'],
                     ['family' => 'Inter', 'role' => 'body'],
                 ],
             ];
@@ -537,8 +588,8 @@ final class DemoSeedCommand extends Command
      */
     private function measuredValues(int $seedIndex): array
     {
-        $palette = self::PALETTES[$seedIndex % count(self::PALETTES)];
-        $lightness = round((0.2126 * $palette[0] + 0.7152 * $palette[1] + 0.0722 * $palette[2]) / 255, 2);
+        $bg = $this->archetypeFor($seedIndex)['bg'];
+        $lightness = round((0.2126 * $bg[0] + 0.7152 * $bg[1] + 0.0722 * $bg[2]) / 255, 2);
         $variant = ($seedIndex * 37) % 11;
 
         return [
@@ -597,89 +648,645 @@ final class DemoSeedCommand extends Command
     }
 
     /**
-     * Draws a varied, abstract website-fold composition (header, headline
-     * bars, media blocks, text lines) whose palette/layout depend on the seed.
-     *
-     * @param  array{0: int, 1: int, 2: int}  $palette
+     * @return array{layout: string, brands: list<string>, bg: array{0: int, 1: int, 2: int}, surface: array{0: int, 1: int, 2: int}, ink: array{0: int, 1: int, 2: int}, muted: array{0: int, 1: int, 2: int}, accent: array{0: int, 1: int, 2: int}, accent2: array{0: int, 1: int, 2: int}, serif: bool, dark: bool}
      */
-    private function compositionPng(int $width, int $height, array $palette, int $seedIndex): string
+    private function archetypeFor(int $seedIndex): array
     {
+        return self::ARCHETYPES[abs($seedIndex) % count(self::ARCHETYPES)];
+    }
+
+    private function demoFontPath(string $role): ?string
+    {
+        static $cache = [];
+
+        if (array_key_exists($role, $cache)) {
+            return $cache[$role];
+        }
+
+        $files = [
+            'sans' => 'DejaVuSans.ttf',
+            'sans-bold' => 'DejaVuSans-Bold.ttf',
+            'serif' => 'DejaVuSerif.ttf',
+            'serif-bold' => 'DejaVuSerif-Bold.ttf',
+        ][$role] ?? 'DejaVuSans.ttf';
+
+        $systemNames = match ($role) {
+            'sans-bold' => ['DejaVuSans-Bold.ttf', 'LiberationSans-Bold.ttf'],
+            'serif' => ['DejaVuSerif.ttf', 'LiberationSerif-Regular.ttf'],
+            'serif-bold' => ['DejaVuSerif-Bold.ttf', 'LiberationSerif-Bold.ttf'],
+            default => ['DejaVuSans.ttf', 'LiberationSans-Regular.ttf'],
+        };
+
+        $candidates = [base_path('resources/fonts/demo/'.$files)];
+        foreach ($systemNames as $name) {
+            $candidates[] = '/usr/share/fonts/truetype/dejavu/'.$name;
+            $candidates[] = '/usr/share/fonts/truetype/liberation/'.$name;
+        }
+        $candidates[] = 'C:/Windows/Fonts/arial.ttf';
+
+        foreach ($candidates as $candidate) {
+            if (is_file($candidate)) {
+                $cache[$role] = $candidate;
+
+                return $candidate;
+            }
+        }
+
+        $cache[$role] = null;
+
+        return null;
+    }
+
+    /**
+     * Draws a plausible, varied website page for the demo library:
+     * navigation with a wordmark, a real-copy headline and CTAs, an
+     * imagery block (gradient scene), cards/stats and a footer, in one
+     * of six archetype layouts chosen by the seed. Coordinates are in
+     * design units (960-wide landscape canvas; a 390-wide portrait
+     * canvas for mobile captures) scaled to the requested raster size.
+     */
+    private function compositionPng(int $width, int $height, int $seedIndex): string
+    {
+        $arch = $this->archetypeFor($seedIndex);
+        $layout = $arch['layout'];
+        $variant = intdiv(abs($seedIndex), count(self::ARCHETYPES));
+        $brand = $arch['brands'][$variant % count($arch['brands'])];
+
+        $headlines = [
+            'editorial' => [
+                'Stories set in type, read on screens.',
+                'Slow journalism for a fast-moving feed.',
+                'The quiet craft of the printed page.',
+            ],
+            'dark-bento' => [
+                'Systems for fast-moving product teams.',
+                'Every metric that matters, one calm board.',
+                'Ship faster with less dashboard theatre.',
+            ],
+            'photo-hero' => [
+                'Go further, carry less.',
+                'Built for the long way up.',
+                'Chase the light, pack light.',
+            ],
+            'swiss' => [
+                'Order is a design decision.',
+                'Grid systems for honest communication.',
+                'Less, but better arranged.',
+            ],
+            'commerce' => [
+                'Objects made slowly, in small batches.',
+                'Stoneware for everyday rituals.',
+                'Furniture that earns its place.',
+            ],
+            'saas' => [
+                'Analytics your whole team actually reads.',
+                'Clarity for revenue, without the spreadsheet.',
+                'Turn raw events into a clear story.',
+            ],
+        ][$layout];
+        $headline = $headlines[$variant % count($headlines)];
+
+        $kickers = [
+            'editorial' => ['Essays & interviews', 'Print, quarterly', 'From the studio'],
+            'dark-bento' => ['Product analytics', 'Telemetry & insight', 'Live in <1s'],
+            'photo-hero' => ['New season collection', 'Expedition tested', 'Since 2016'],
+            'swiss' => ['Design principles', 'Est. Zurich 1962', 'Issue 04 — Structure'],
+            'commerce' => ['Autumn batch now open', 'Handmade in our Lisbon workshop', 'Small-batch release'],
+            'saas' => ['Product analytics', 'For growing teams', 'New: weekly digests'],
+        ][$layout];
+        $kicker = $kickers[$variant % count($kickers)];
+
+        $subs = [
+            'A short, honest introduction to what we make, who it is for, and why it is made the way it is — no noise, just the essentials.',
+            'Thoughtful copy that explains the offer in two sentences, names the audience, and invites one clear next step.',
+            'Designed with restraint: generous margins, a calm type scale, and imagery that earns its place on the page.',
+        ];
+        $sub = $subs[($variant + 1) % count($subs)];
+
+        $cardSets = [
+            [
+                ['The return of the long read', 'Readers linger when the editing is brave and the margins are generous.'],
+                ['Studio visit: paper first', 'Inside the workshop where every layout starts as a pencil sketch.'],
+                ['Collections, catalogued', 'An index of back issues, prints and ephemera from the archive.'],
+            ],
+            [
+                ['Field notes from the road', 'Three days walking the ridge line with a notebook and a film camera.'],
+                ['Materials we trust', 'Waxed canvas, vegetable-tanned leather and hardware rated for a decade.'],
+                ['Repairs for life', 'Send anything back and we will mend it in the workshop, free forever.'],
+            ],
+            [
+                ['Workshops & open studios', 'Monthly evenings on type, binding and letterpress — all welcome.'],
+                ['The seasonal index', 'A numbered guide to this season\'s prints, objects and readings.'],
+                ['Letters to subscribers', 'Notes on process, new work and the occasional mixtape from the studio.'],
+            ],
+        ];
+
+        $portrait = $height > $width;
+        $designW = $portrait ? (float) $width : 960.0;
+        $scale = $width / $designW;
+        $designH = $height / $scale;
+        $wide = $designW >= 700.0;
+        $margin = $designW * 0.0625;
+        $contentW = $designW - ($margin * 2);
+
         $img = imagecreatetruecolor(max(1, $width), max(1, $height));
 
         if ($img === false) {
             throw new RuntimeException('GD could not allocate a demo screenshot canvas.');
         }
 
-        // Deterministic per-design PRNG: every design gets a distinct
-        // composition (palette and layout cycle, positions/sizes do not),
-        // otherwise identical screenshots would dedupe against each other.
-        $prngState = ($seedIndex * 7919) + 13;
+        // Deterministic per-design PRNG: positions, gradient hues and
+        // shape details vary per design so no two captures are alike.
+        $prngState = (abs($seedIndex) * 7919) + 13;
         $rand01 = static function () use (&$prngState): float {
             $prngState = ($prngState * 1103515245 + 12345) % 2147483648;
 
             return $prngState / 2147483648.0;
         };
+
         $clamp255 = static fn (int $v): int => max(0, min(255, $v));
+        $px = static fn (float $units): int => (int) round($units * $scale);
 
-        [$rawR, $rawG, $rawB] = $palette;
-        $r = $clamp255($rawR + (int) (($rand01() * 60) - 30));
-        $g = $clamp255($rawG + (int) (($rand01() * 60) - 30));
-        $b = $clamp255($rawB + (int) (($rand01() * 60) - 30));
-        $bg = imagecolorallocate($img, $r, $g, $b);
-        $ink = imagecolorallocate($img, 255 - $r, 255 - $g, 255 - $b);
-        $mid = imagecolorallocate($img, $clamp255((int) (127 + (($rand01() * 80) - 40))), (int) (($g + 180) / 2), (int) (($b + 120) / 2));
-        $paper = imagecolorallocate($img, 247, 242, 234);
+        $shade = static function (array $rgb, float $towardBlack) use ($clamp255): array {
+            return [
+                $clamp255((int) round($rgb[0] * (1 - $towardBlack))),
+                $clamp255((int) round($rgb[1] * (1 - $towardBlack))),
+                $clamp255((int) round($rgb[2] * (1 - $towardBlack))),
+            ];
+        };
+        $tint = static function (array $rgb, float $towardWhite) use ($clamp255): array {
+            return [
+                $clamp255((int) round($rgb[0] + ((255 - $rgb[0]) * $towardWhite))),
+                $clamp255((int) round($rgb[1] + ((255 - $rgb[1]) * $towardWhite))),
+                $clamp255((int) round($rgb[2] + ((255 - $rgb[2]) * $towardWhite))),
+            ];
+        };
+        $color = static function (array $rgb) use ($img): int {
+            $c = imagecolorallocate($img, $rgb[0], $rgb[1], $rgb[2]);
 
-        imagefill($img, 0, 0, $bg === false ? 0 : $bg);
-
-        $fill = static function (int $x, int $y, int $w, int $h, int $color) use ($img): void {
-            imagefilledrectangle($img, $x, $y, $x + max(1, $w), $y + max(1, $h), $color);
+            return $c === false ? 0xFFFFFF : $c;
         };
 
-        $layout = $seedIndex % 5;
-        $margin = (int) ($width * 0.06);
-        $usable = $width - ($margin * 2);
+        $cBg = $color($arch['bg']);
+        $cSurface = $color($arch['surface']);
+        $cInk = $color($arch['ink']);
+        $cMuted = $color($arch['muted']);
+        $cAccent = $color($arch['accent']);
+        $cAccent2 = $color($arch['accent2']);
+        $cWhite = $color([255, 255, 255]);
+        $cLine = $color($tint($arch['muted'], 0.55));
+        $cOnAccent = $arch['dark'] ? $color($arch['bg']) : $cWhite;
 
-        // Header band + nav dots.
-        $fill($margin, (int) ($height * 0.04), (int) ($usable * 0.18), (int) ($height * 0.03), $ink === false ? 0xFFFFFF : $ink);
-        for ($i = 0; $i < 4; $i++) {
-            $fill($margin + (int) ($usable * (0.55 + ($i * 0.11))), (int) ($height * 0.045), (int) ($usable * 0.07), (int) ($height * 0.018), $mid === false ? 0x888888 : $mid);
-        }
+        imagefill($img, 0, 0, $cBg);
 
-        // Headline bars (two lines, width/position vary per design).
-        $headlineWidth = 0.45 + ($rand01() * 0.45);
-        $headlineY = 0.13 + ($rand01() * 0.08);
-        $fill($margin, (int) ($height * $headlineY), (int) ($usable * $headlineWidth), (int) ($height * (0.04 + ($rand01() * 0.03))), $paper === false ? 0xFFFFFF : $paper);
-        $fill($margin, (int) ($height * ($headlineY + 0.075)), (int) ($usable * $headlineWidth * (0.5 + ($rand01() * 0.4))), (int) ($height * 0.055), $paper === false ? 0xFFFFFF : $paper);
-
-        // Body copy lines.
-        $copyY = $headlineY + 0.17;
-        for ($i = 0; $i < 3; $i++) {
-            $fill($margin, (int) ($height * ($copyY + ($i * 0.03))), (int) ($usable * (0.45 + ($rand01() * 0.35))), (int) ($height * 0.014), $mid === false ? 0x888888 : $mid);
-        }
-
-        // Media block(s) depending on layout, sized/positioned per design.
-        $mediaY = $copyY + 0.12 + ($rand01() * 0.05);
-        $mediaH = 0.3 + ($rand01() * 0.25);
-        if ($layout === 0) {
-            $fill($margin, (int) ($height * $mediaY), $usable, (int) ($height * $mediaH), $mid === false ? 0x888888 : $mid);
-        } elseif ($layout === 1) {
-            foreach ([0.0, 0.26, 0.52, 0.78] as $offset) {
-                $fill($margin + (int) ($usable * $offset), (int) ($height * $mediaY), (int) ($usable * (0.16 + ($rand01() * 0.07))), (int) ($height * $mediaH), $mid === false ? 0x888888 : $mid);
+        $rect = static function (float $x, float $y, float $w, float $h, int $col) use ($img, $px): void {
+            imagefilledrectangle($img, $px($x), $px($y), $px($x + $w) - 1, $px($y + $h) - 1, $col);
+        };
+        $rrect = static function (float $x, float $y, float $w, float $h, float $r, int $col) use ($img, $px): void {
+            $r = min($r, $w / 2, $h / 2);
+            imagefilledrectangle($img, $px($x + $r), $px($y), $px($x + $w - $r) - 1, $px($y + $h) - 1, $col);
+            imagefilledrectangle($img, $px($x), $px($y + $r), $px($x + $w) - 1, $px($y + $h - $r) - 1, $col);
+            foreach ([[$x + $r, $y + $r], [$x + $w - $r, $y + $r], [$x + $r, $y + $h - $r], [$x + $w - $r, $y + $h - $r]] as [$cx, $cy]) {
+                imagefilledellipse($img, $px($cx), $px($cy), max(1, $px($r * 2)), max(1, $px($r * 2)), $col);
             }
-        } elseif ($layout === 2) {
-            $split = 0.45 + ($rand01() * 0.25);
-            $fill($margin, (int) ($height * $mediaY), (int) ($usable * $split), (int) ($height * $mediaH), $mid === false ? 0x888888 : $mid);
-            $fill($margin + (int) ($usable * ($split + 0.05)), (int) ($height * $mediaY), (int) ($usable * (0.95 - $split)), (int) ($height * $mediaH), $paper === false ? 0xFFFFFF : $paper);
-        } elseif ($layout === 3) {
-            $rowH = $mediaH / 2;
-            $fill($margin, (int) ($height * $mediaY), (int) ($usable * 0.34), (int) ($height * $rowH), $mid === false ? 0x888888 : $mid);
-            $fill($margin + (int) ($usable * 0.38), (int) ($height * $mediaY), (int) ($usable * 0.28), (int) ($height * $rowH), $mid === false ? 0x888888 : $mid);
-            $fill($margin + (int) ($usable * 0.7), (int) ($height * $mediaY), (int) ($usable * 0.3), (int) ($height * $rowH), $paper === false ? 0xFFFFFF : $paper);
-            $fill($margin, (int) ($height * ($mediaY + $rowH + 0.04)), $usable, (int) ($height * ($rowH * 0.8)), $mid === false ? 0x888888 : $mid);
+        };
+        $rule = static function (float $x, float $y, float $w, int $col, float $thickness = 1.0) use ($img, $px): void {
+            imagefilledrectangle($img, $px($x), $px($y), $px($x + $w) - 1, $px($y) + max(1, $px($thickness)) - 1, $col);
+        };
+
+        $fonts = [
+            'sans' => $this->demoFontPath('sans'),
+            'sans-bold' => $this->demoFontPath('sans-bold'),
+            'serif' => $this->demoFontPath('serif'),
+            'serif-bold' => $this->demoFontPath('serif-bold'),
+        ];
+        $headlineFont = $arch['serif'] ? 'serif-bold' : 'sans-bold';
+
+        $textWidth = static function (string $text, string $font, float $size) use ($fonts, $scale): float {
+            $path = $fonts[$font] ?? null;
+            if ($path !== null) {
+                $box = imagettfbbox(max(1.0, $size * $scale), 0.0, $path, $text);
+                if ($box !== false) {
+                    return max(0.0, ($box[2] - $box[0]) / $scale);
+                }
+            }
+
+            return mb_strlen($text) * ($size * 0.55);
+        };
+
+        $wrap = static function (string $text, string $font, float $size, float $maxW) use ($textWidth): array {
+            $lines = [];
+            $current = '';
+            foreach (preg_split('/\s+/', trim($text)) ?: [] as $word) {
+                if ($word === '') {
+                    continue;
+                }
+                $candidate = $current === '' ? $word : $current.' '.$word;
+                if ($current !== '' && $textWidth($candidate, $font, $size) > $maxW) {
+                    $lines[] = $current;
+                    $current = $word;
+                } else {
+                    $current = $candidate;
+                }
+            }
+            if ($current !== '') {
+                $lines[] = $current;
+            }
+
+            return $lines === [] ? [''] : $lines;
+        };
+
+        $text = static function (float $x, float $yBaseline, string $str, string $font, float $size, int $col, string $align = 'left') use ($img, $fonts, $px, $textWidth): void {
+            $path = $fonts[$font] ?? null;
+            $tx = $x;
+            if ($align === 'center') {
+                $tx = $x - ($textWidth($str, $font, $size) / 2);
+            } elseif ($align === 'right') {
+                $tx = $x - $textWidth($str, $font, $size);
+            }
+            if ($path !== null) {
+                imagettftext($img, $size, 0.0, $px($tx), $px($yBaseline), $col, $path, $str);
+            } else {
+                imagestring($img, 5, $px($tx), $px($yBaseline - $size), $str, $col);
+            }
+        };
+
+        // Draws wrapped copy; returns the y just past the last line.
+        $para = static function (float $x, float $y, string $body, string $font, float $size, float $maxW, int $col, float $leading = 1.45) use ($wrap, $text): float {
+            $cursor = $y;
+            foreach ($wrap($body, $font, $size, $maxW) as $line) {
+                $cursor += $size;
+                $text($x, $cursor, $line, $font, $size, $col);
+                $cursor += $size * ($leading - 1);
+            }
+
+            return $cursor + $size * 0.35;
+        };
+
+        $paraCenter = static function (float $centerX, float $y, string $body, string $font, float $size, float $maxW, int $col, float $leading = 1.45) use ($wrap, $text): float {
+            $cursor = $y;
+            foreach ($wrap($body, $font, $size, $maxW) as $line) {
+                $cursor += $size;
+                $text($centerX, $cursor, $line, $font, $size, $col, 'center');
+                $cursor += $size * ($leading - 1);
+            }
+
+            return $cursor + $size * 0.35;
+        };
+
+        $gradient = static function (float $x, float $y, float $w, float $h, array $top, array $bottom) use ($img, $px, $color): void {
+            $steps = max(2, (int) ceil($h / 3));
+            for ($i = 0; $i < $steps; $i++) {
+                $t = $i / ($steps - 1);
+                $rgb = [
+                    (int) round($top[0] + (($bottom[0] - $top[0]) * $t)),
+                    (int) round($top[1] + (($bottom[1] - $top[1]) * $t)),
+                    (int) round($top[2] + (($bottom[2] - $top[2]) * $t)),
+                ];
+                $yy = $y + (($h / $steps) * $i);
+                imagefilledrectangle($img, $px($x), $px($yy), $px($x + $w) - 1, $px($yy + ($h / $steps)) - 1, $color($rgb));
+            }
+        };
+
+        // Imagery block: gradient sky, sun, layered hills or an arch made
+        // of the accent colour, plus jitter so every design differs.
+        $visual = static function (float $x, float $y, float $w, float $h, int $variant) use ($img, $px, $gradient, $color, $arch, $shade, $tint, $rand01): void {
+            $gradient($x, $y, $w, $h, $tint($arch['accent2'], 0.25), $shade($arch['accent'], 0.08));
+            $sunX = $x + ($w * (0.62 + ($rand01() * 0.2)));
+            $sunY = $y + ($h * (0.2 + ($rand01() * 0.12)));
+            imagefilledellipse($img, $px($sunX), $px($sunY), $px($h * 0.28), $px($h * 0.28), $color($arch['bg']));
+
+            if ($variant % 2 === 0) {
+                $archW = min($w * (0.42 + ($rand01() * 0.14)), $h * 0.72);
+                $archX = $x + (($w - $archW) / 2);
+                $archCol = $color($tint($arch['accent'], 0.35));
+                $domeCenterY = $y + ($h * 0.18) + ($archW / 2);
+                imagefilledrectangle($img, $px($archX), $px($domeCenterY), $px($archX + $archW) - 1, $px($y + $h) - 1, $archCol);
+                imagefilledellipse($img, $px($archX + $archW / 2), $px($domeCenterY), $px($archW), $px($archW), $archCol);
+            } else {
+                $ridge = static function (float $base, float $amplitude, float $phase, array $rgb) use ($img, $px, $color, $x, $y, $w, $h): void {
+                    $points = [$px($x), $px($y + $h)];
+                    for ($i = 0; $i <= 6; $i++) {
+                        $hx = $x + (($w / 6) * $i);
+                        $hy = $y + $h - ($base + (sin(($i * 1.7) + $phase) * $amplitude) + ($i % 2 === 0 ? $amplitude * 0.5 : 0));
+                        $points[] = $px($hx);
+                        $points[] = $px($hy);
+                    }
+                    $points[] = $px($x + $w);
+                    $points[] = $px($y + $h);
+                    imagefilledpolygon($img, $points, $color($rgb));
+                };
+                $ridge($h * 0.22, $h * 0.06, $rand01() * 3, $shade($arch['accent'], 0.28));
+                $ridge($h * 0.08, $h * 0.05, $rand01() * 3, $shade($arch['accent'], 0.48));
+            }
+        };
+
+        $button = static function (float $x, float $y, string $label, bool $primary) use ($rrect, $text, $textWidth, $cAccent, $cOnAccent, $cInk, $cSurface): float {
+            $w = $textWidth($label, 'sans-bold', 15) + 44;
+            $h = 38.0;
+            if ($primary) {
+                $rrect($x, $y, $w, $h, $h / 2, $cAccent);
+                $text($x + ($w / 2), $y + 25, $label, 'sans-bold', 15, $cOnAccent, 'center');
+            } else {
+                $rrect($x, $y, $w, $h, $h / 2, $cSurface);
+                $text($x + ($w / 2), $y + 25, $label, 'sans-bold', 15, $cInk, 'center');
+            }
+
+            return $w;
+        };
+        $drawNav = static function (bool $darkNav) use ($rect, $rrect, $text, $textWidth, $rule, $margin, $designW, $cAccent, $cOnAccent, $cInk, $cMuted, $brand, $layout): float {
+            $rect($margin, 20, 30, 30, $cAccent);
+            $initial = mb_strtoupper(mb_substr($brand, 0, 1));
+            $text($margin + 15, 43, $initial, 'sans-bold', 17, $cOnAccent, 'center');
+            $text($margin + 42, 44, $brand, 'sans-bold', 19, $darkNav ? $cInk : $cInk);
+
+            $links = $designW >= 700 ? ['Work', 'Studio', 'Journal', 'Contact'] : ['Work', 'Contact'];
+            $linkColor = $cMuted;
+            $cursor = $margin + 42 + $textWidth($brand, 'sans-bold', 19) + 36;
+            foreach ($links as $link) {
+                if ($cursor + $textWidth($link, 'sans', 14) > $designW - $margin - 130) {
+                    break;
+                }
+                $text($cursor, 42, $link, 'sans', 14, $linkColor);
+                $cursor += $textWidth($link, 'sans', 14) + 26;
+            }
+
+            if ($designW >= 700) {
+                $label = $layout === 'commerce' ? 'Basket (2)' : 'Start a project';
+                $w = $textWidth($label, 'sans-bold', 13) + 32;
+                $rrect($designW - $margin - $w, 17, $w, 34, 17, $cAccent);
+                $text($designW - $margin - ($w / 2), 40, $label, 'sans-bold', 13, $cOnAccent, 'center');
+            }
+
+            $rule($margin, 64, $designW - ($margin * 2), $cInk === $cMuted ? $cInk : $cMuted, 1.0);
+
+            return 64.0;
+        };
+
+        $drawStats = static function (float $y) use ($text, $rule, $margin, $contentW, $cMuted, $cAccent, $wide): float {
+            $rule($margin, $y, $contentW, $cMuted, 1.0);
+            $stats = [['120+', 'Projects shipped'], ['18', 'Design awards'], ['96%', 'Clients who return']];
+            $cols = $wide ? 3 : 1;
+            $colW = $contentW / $cols;
+            $cursor = $y + 22;
+            foreach ($stats as $i => [$number, $label]) {
+                $rowY = $cols === 1 ? $cursor + ($i * 54) : $cursor;
+                $statX = $cols === 1 ? $margin : $margin + ($i * $colW);
+                $text($statX, $rowY + 26, $number, 'sans-bold', 26, $cAccent);
+                $text($statX, $rowY + 46, $label, 'sans', 13, $cMuted);
+            }
+
+            return $y + ($cols === 1 ? 176 : 72);
+        };
+
+        $drawCards = static function (float $y, int $setIndex) use ($rrect, $text, $para, $visual, $margin, $contentW, $wide, $designW, $cSurface, $cInk, $cMuted, $cAccent, $cardSets): float {
+            $cols = $wide ? 3 : 1;
+            $gap = $designW >= 700 ? 24.0 : 0.0;
+            $colW = ($contentW - ($gap * ($cols - 1))) / $cols;
+            $imgH = $colW * 0.52;
+            $set = $cardSets[$setIndex % count($cardSets)];
+            $rowH = $imgH + 172;
+
+            foreach ($set as $i => [$title, $copy]) {
+                $col = $i % $cols;
+                $row = intdiv($i, $cols);
+                $cx = $margin + ($col * ($colW + $gap));
+                $cy = $y + ($row * ($rowH + 20));
+                $rrect($cx, $cy, $colW, $rowH, 12, $cSurface);
+                $visual($cx + 10, $cy + 10, $colW - 20, $imgH - 12, $i + $setIndex);
+                $textY = $para($cx + 16, $cy + $imgH + 14, $title, 'sans-bold', 16, $colW - 32, $cInk, 1.35);
+                $para($cx + 16, $textY + 2, $copy, 'sans', 13, $colW - 32, $cMuted, 1.45);
+                $text($cx + 16, $cy + $rowH - 16, 'Read more →', 'sans-bold', 13, $cAccent);
+            }
+
+            $rows = (int) ceil(count($set) / $cols);
+
+            return $y + ($rows * ($rowH + 20));
+        };
+
+        $drawFooter = static function (float $y) use ($text, $rule, $margin, $designW, $cMuted, $cInk, $brand): void {
+            $rule($margin, $y, $designW - ($margin * 2), $cMuted, 1.0);
+            $text($margin, $y + 30, '© 2026 '.$brand, 'sans', 12, $cMuted);
+            $text($designW - $margin, $y + 30, 'Work · Studio · Contact', 'sans', 12, $cInk, 'right');
+        };
+
+        $drawExtraSection = static function (float $y, int $round, float $headingSize) use ($para, $margin, $contentW, $cInk, $drawCards, $arch): float {
+            $y = $para($margin, $y, $round % 2 === 0 ? 'More from the studio' : 'Selected notes', $arch['serif'] ? 'serif-bold' : 'sans-bold', $headingSize, $contentW, $cInk, 1.2);
+
+            return $drawCards($y + 8, $round + 1);
+        };
+
+        $y = $drawNav($arch['dark']) + 28;
+
+        if ($layout === 'photo-hero') {
+            $heroH = $wide ? 330 : 340;
+            $visual($margin, $y, $contentW, $heroH, 1);
+            $overlayH = $wide ? 205 : 262;
+            $overlay = imagecolorallocatealpha($img, 10, 14, 12, 62);
+            imagefilledrectangle($img, $px($margin), $px($y + $heroH - $overlayH), $px($margin + $contentW) - 1, $px($y + $heroH) - 1, $overlay === false ? $cInk : $overlay);
+            $textY = $para($margin + 28, $y + $heroH - $overlayH + 16, $headline, 'sans-bold', $wide ? 38 : 32, $contentW - 56, $cWhite, 1.25);
+            $textY = $para($margin + 28, $textY + 2, $sub, 'sans', 15, min($contentW - 56, 560), $cWhite, 1.4);
+            $button($margin + 28, $textY + 6, 'Shop the collection', true);
+            $y += $heroH + 34;
+        } elseif ($layout === 'swiss') {
+            $y = $para($margin, $y + 6, $kicker, 'sans-bold', 13, $contentW, $cAccent, 1.2);
+            $y = $para($margin, $y + 10, mb_strtoupper($headline), 'sans-bold', $wide ? 56 : 38, $contentW, $cInk, 1.18);
+            $rule($margin, $y + 12, ($wide ? 150 : 100) + ($rand01() * 120), $cAccent, 7);
+            $text($margin + $contentW, $y + 36, 'Edition Nº '.str_pad((string) (abs($seedIndex) + 1), 2, '0', STR_PAD_LEFT), 'sans-bold', 13, $cMuted, 'right');
+            $y += 44;
+            $cols = $wide ? 3 : 1;
+            $meta = [['01 — Approach', 'Structure before decoration: a strict grid carries every page.'], ['02 — Type', 'One grotesque family, three sizes, no exceptions.'], ['03 — Colour', 'Black, white, and a single red used sparingly.']];
+            $colW = $contentW / $cols;
+            $colBottom = $y;
+            foreach ($meta as $i => [$label, $body]) {
+                $cx = $cols === 1 ? $margin : $margin + ($i * $colW);
+                $cy = $cols === 1 ? $y + ($i * 84) : $y;
+                $text($cx, $cy + 18, $label, 'sans-bold', 13, $cAccent);
+                $colBottom = max($colBottom, $para($cx, $cy + 26, $body, 'sans', 14, $colW - 24, $cInk, 1.45));
+            }
+            $y = $colBottom + 30;
+            foreach ($cardSets[$variant % count($cardSets)] as $i => [$title, $copy]) {
+                $text($margin, $y + 30, '0'.($i + 1), 'sans-bold', 30, $cAccent);
+                $titleEnd = $para($margin + 90, $y, $title, 'sans-bold', 17, $wide ? $contentW * 0.34 : $contentW - 110, $cInk, 1.35);
+                $copyX = $wide ? $margin + ($contentW * 0.46) : $margin + 90;
+                $copyY0 = $wide ? $y : $titleEnd + 2;
+                $copyEnd = $para($copyX, $copyY0, $copy, 'sans', 13, $wide ? $contentW * 0.5 : $contentW - 110, $cMuted, 1.45);
+                $rowBottom = max($titleEnd, $copyEnd);
+                $rule($margin, $rowBottom + 10, $contentW, $cLine, 1.0);
+                $y = $rowBottom + 26;
+            }
+            $y += 6;
+        } elseif ($layout === 'commerce') {
+            $text($designW / 2, $y + 16, mb_strtoupper($kicker), 'sans-bold', 13, $cAccent, 'center');
+            $y = $paraCenter($designW / 2, $y + 26, $headline, $headlineFont, $wide ? 42 : 34, $contentW * 0.64, $cInk, 1.22);
+            $y = $paraCenter($designW / 2, $y + 4, $sub, 'sans', 16, $contentW * 0.6, $cMuted, 1.5);
+            $button($designW / 2 - ($textWidth('Browse the batch', 'sans-bold', 15) + 44) / 2, $y + 10, 'Browse the batch', true);
+            $y += 86;
+
+            $products = [['Stoneware dinner set', 'Tableware', '$240'], ['Everyday vase, sand', 'Ceramics', '$68'], ['Linen throw, oat', 'Textiles', '$95'], ['Oak serving board', 'Kitchen', '$74'], ['Glazed tea cups · pair', 'Tableware', '$42'], ['Canvas tote, large', 'Carry', '$58'], ['Beeswax candle set', 'Home', '$28'], ['Woven storage basket', 'Home', '$54']];
+            $cols = $wide ? 4 : 2;
+            $gap = 20.0;
+            $colW = ($contentW - ($gap * ($cols - 1))) / $cols;
+            $imgH = $colW * 0.92;
+            $rowCount = $wide ? 1 : 2;
+            $shown = $cols * $rowCount;
+            for ($i = 0; $i < $shown; $i++) {
+                [$name, $category, $price] = $products[($i + $variant) % count($products)];
+                $cx = $margin + (($i % $cols) * ($colW + $gap));
+                $cy = $y + (intdiv($i, $cols) * ($imgH + 118));
+                $rrect($cx, $cy, $colW, $imgH + 118, 12, $cSurface);
+                $visual($cx + 10, $cy + 10, $colW - 20, $imgH - 16, $i);
+                $nameY = $para($cx + 14, $cy + $imgH + 16, $name, 'sans-bold', 13, $colW - 28, $cInk, 1.3);
+                $text($cx + 14, $nameY + 14, $category, 'sans', 12, $cMuted);
+                $text($cx + 14, $cy + $imgH + 96, $price, 'sans-bold', 15, $cAccent);
+                $pillW = $textWidth('Add', 'sans-bold', 12) + 26;
+                $rrect($cx + $colW - $pillW - 12, $cy + $imgH + 76, $pillW, 28, 14, $cAccent);
+                $text($cx + $colW - ($pillW / 2) - 12, $cy + $imgH + 96, 'Add', 'sans-bold', 12, $cOnAccent, 'center');
+            }
+            $y += ($rowCount * ($imgH + 118)) + 8;
+            $rect($margin, $y, $contentW, 54, $cAccent);
+            $text($designW / 2, $y + 34, 'Free shipping over $150 — handmade in small batches', 'sans-bold', 15, $cOnAccent, 'center');
+            $y += 54;
+        } elseif ($layout === 'dark-bento') {
+            $y = $para($margin, $y + 4, '● '.$kicker, 'sans-bold', 13, $contentW, $cAccent, 1.2);
+            $y = $para($margin, $y + 12, $headline, 'sans-bold', $wide ? 44 : 36, $wide ? $contentW * 0.85 : $contentW, $cInk, 1.22);
+            $y = $para($margin, $y + 2, $sub, 'sans', 16, $wide ? $contentW * 0.58 : $contentW, $cMuted, 1.5);
+            $bx = $button($margin, $y + 10, 'Start free', true);
+            $button($margin + $bx + 14, $y + 10, 'Watch the tour', false);
+            $y += 76;
+
+            $tileGap = 20.0;
+            $bigW = $wide ? $contentW * 0.52 : $contentW;
+            $bigH = 200.0;
+            $rrect($margin, $y, $bigW, $bigH, 14, $cSurface);
+            $text($margin + 22, $y + 40, 'Weekly active teams', 'sans', 13, $cMuted);
+            $text($margin + 22, $y + 82, '48,210', 'sans-bold', 36, $cInk);
+            $barBase = $y + $bigH - 28;
+            for ($i = 0; $i < 9; $i++) {
+                $barH = 26 + ($rand01() * 52);
+                $barX = $margin + 22 + ($i * (($bigW - 44) / 9));
+                $barW = ($bigW - 44) / 11;
+                $rect($barX, $barBase - $barH, $barW, $barH, $i % 3 === 0 ? $cAccent2 : $cAccent);
+            }
+
+            $sideX = $margin + $bigW + $tileGap;
+            $sideW = $contentW - $bigW - $tileGap;
+            $tiles = [['38ms', 'median query latency', $cAccent], ['99.98%', 'uptime, trailing 90 days', $cAccent2], ['4.1×', 'faster than the old stack', $cAccent]];
+            $tileH = ($bigH - ($tileGap * 2)) / 3;
+            foreach ($tiles as $i => [$number, $label, $numColor]) {
+                $ty = $y + ($i * ($tileH + $tileGap));
+                $tw = $wide ? $sideW : $contentW;
+                $tx = $wide ? $sideX : $margin;
+                $tt = $wide ? $ty : $y + $bigH + $tileGap + ($i * ($tileH + $tileGap));
+                $rrect($tx, $tt, $tw, $tileH, 14, $cSurface);
+                $text($tx + 20, $tt + 32, $number, 'sans-bold', 24, $numColor);
+                $text($tx + 20, $tt + 52, $label, 'sans', 12, $cMuted);
+            }
+            $y += $bigH + ($wide ? 0 : ($tileGap + (3 * ($tileH + $tileGap)))) + 30;
         } else {
-            $inset = 0.1 + ($rand01() * 0.2);
-            $fill($margin + (int) ($usable * $inset), (int) ($height * $mediaY), (int) ($usable * (0.95 - ($inset * 2))), (int) ($height * $mediaH), $mid === false ? 0x888888 : $mid);
+            // Split heroes: editorial (visual) and saas (dashboard mock).
+            $split = $wide;
+            $textW = $split ? $contentW * 0.52 : $contentW;
+            $heroY = $y;
+            $heroY = $para($margin, $heroY + 4, mb_strtoupper($kicker), 'sans-bold', 13, $textW, $cAccent, 1.2);
+            $heroY = $para($margin, $heroY + 12, $headline, $headlineFont, $wide ? 46 : 36, $textW, $cInk, 1.25);
+            $heroY = $para($margin, $heroY + 2, $sub, 'sans', 16, $textW - 8, $cMuted, 1.5);
+            $buttonY = $heroY + 8;
+            $bx = $button($margin, $buttonY, $layout === 'saas' ? 'Start free trial' : 'Read the latest issue', true);
+            $heroY = $buttonY + 38;
+            if ($wide || $layout === 'saas') {
+                $secondLabel = $layout === 'saas' ? 'Book a demo' : 'Browse the archive';
+                $secondW = $textWidth($secondLabel, 'sans-bold', 15) + 44;
+                $secondX = $margin + $bx + 14;
+                $secondY = $buttonY;
+                if ($secondX + $secondW > $margin + $textW) {
+                    $secondX = $margin;
+                    $secondY = $buttonY + 50;
+                }
+                $button($secondX, $secondY, $secondLabel, false);
+                $heroY = $secondY + 38;
+            }
+            $heroY += 28;
+            if ($layout === 'saas') {
+                foreach (['No credit card required', 'Set up in minutes'] as $tick) {
+                    $text($margin, $heroY + 16, '✓ '.$tick, 'sans', 13, $cMuted);
+                    $heroY += 24;
+                }
+            }
+
+            $visualX = $split ? $margin + $textW + 36 : $margin;
+            $visualW = $split ? $contentW - $textW - 36 : $contentW;
+            $visualY = $split ? $y + 6 : $heroY + 14;
+            $visualH = $split ? 320 : 230;
+
+            if ($layout === 'saas') {
+                $rect($visualX + 10, $visualY + 12, $visualW, $visualH, $cLine);
+                $rrect($visualX, $visualY, $visualW, $visualH, 14, $cSurface);
+                $rect($visualX, $visualY, $visualW, 34, $color($tint($arch['bg'], 0.4)));
+                foreach ([$arch['accent'], $arch['accent2'], $arch['muted']] as $i => $dotRgb) {
+                    imagefilledellipse($img, $px($visualX + 20 + ($i * 18)), $px($visualY + 17), $px(10), $px(10), $color($dotRgb));
+                }
+                $text($visualX + 70, $visualY + 22, 'Revenue — last 12 weeks', 'sans-bold', 12, $cInk);
+                $sidebarW = max(92.0, $visualW * 0.3);
+                $rect($visualX, $visualY + 34, $sidebarW, $visualH - 34, $color($tint($arch['bg'], 0.3)));
+                foreach (['Overview', 'Reports', 'Clients', 'Settings'] as $i => $item) {
+                    $text($visualX + 12, $visualY + 66 + ($i * 30), $item, $i === 0 ? 'sans-bold' : 'sans', 11, $i === 0 ? $cAccent : $cMuted);
+                }
+                $chartBase = $visualY + $visualH - 26;
+                $chartX = $visualX + $sidebarW + 18;
+                $chartW = $visualW - $sidebarW - 36;
+                for ($i = 0; $i < 8; $i++) {
+                    $barH = 40 + ($rand01() * 110);
+                    $barX = $chartX + ($i * ($chartW / 8));
+                    $rect($barX, $chartBase - $barH, $chartW / 14, $barH, $i % 3 === 0 ? $cAccent2 : $cAccent);
+                }
+                $text($chartX, $visualY + 70, '$128.4k', 'sans-bold', 22, $cInk);
+                $text($chartX, $visualY + 92, $visualW >= 400 ? 'vs $104.2k previous period' : 'vs prior period', 'sans', 12, $cMuted);
+            } else {
+                $visual($visualX, $visualY, $visualW, $visualH, $variant);
+                $text($visualX, $visualY + $visualH + 24, 'Photograph: the studio archive, spring light.', 'serif', 12, $cMuted);
+                $visualY += $visualH + 34;
+            }
+
+            if ($layout === 'saas' && ! $split) {
+                $y = $visualY + $visualH + 24;
+            } elseif ($split) {
+                $y = max($heroY, $visualY) + 30;
+            } else {
+                // Editorial stacked: $visualY already advanced past the caption.
+                $y = $visualY + 6;
+            }
+        }
+
+        if ($layout === 'editorial' || $layout === 'saas' || $layout === 'photo-hero') {
+            $y = $drawStats($y + 6);
+            $y = $drawCards($y + 18, $variant);
+        }
+
+        $round = 0;
+        while ($y + 430 < $designH - 90 && $round < 4) {
+            $y = $drawExtraSection($y + 24, $round, $arch['serif'] ? 28 : 26);
+            $round++;
+        }
+
+        if ($designH >= 800) {
+            // Tall captures (full page / mobile): fill remaining space
+            // with compact text bands, then pin the footer to the foot
+            // of the page — but only when the content actually fits
+            // above it, never drawn over live content.
+            $footerY = $designH - 64;
+            while ($y + 160 < $footerY - 10 && $round < 6) {
+                $y = $para($margin, $y + 24, $round % 2 === 0 ? 'Notes from the studio' : 'From the archive', $arch['serif'] ? 'serif-bold' : 'sans-bold', 26, $contentW, $cInk, 1.2);
+                $y = $para($margin, $y + 4, $sub.' We publish new work here every month, and the archive stays open to everyone.', 'sans', 15, $contentW * 0.72, $cMuted, 1.5);
+                $round++;
+            }
+            if ($y + 70 < $footerY) {
+                $drawFooter($footerY);
+            } elseif ($y + 48 < $designH) {
+                $drawFooter($y + 6);
+            }
+        } elseif ($y + 56 <= $designH) {
+            $drawFooter($y + 8);
         }
 
         ob_start();
