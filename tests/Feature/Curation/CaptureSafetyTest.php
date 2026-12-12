@@ -21,8 +21,10 @@ use TasteLab\Curation\Exceptions\InsufficientFirecrawlCreditsException;
 use TasteLab\Curation\Exceptions\PublishedCapReachedException;
 use TasteLab\Curation\Firecrawl\FirecrawlClient;
 use TasteLab\Curation\Jobs\CaptureDesignJob;
+use TasteLab\Curation\Jobs\MeasureDesignJob;
 use TasteLab\Curation\Services\CurationPipeline;
 use TasteLab\Decisions\Facades\Decisions;
+use TasteLab\Decisions\Requests\DecisionRequest;
 
 beforeEach(function (): void {
     Storage::fake('taste');
@@ -212,6 +214,40 @@ it('does not dispatch pipelines for capture-failed designs or beyond the publish
 
     app(CurationPipeline::class)->dispatchPipeline($fresh);
     Queue::assertNothingPushed();
+});
+
+it('caps per-design AI font classifications during measurement', function (): void {
+    config(['taste.curation.max_unknown_font_classifications' => 3]);
+
+    $families = [];
+    for ($i = 1; $i <= 12; $i++) {
+        $families["primary{$i}"] = "ZqxwUnknownFoundry{$i}";
+    }
+
+    $design = createCapturedDesign(
+        '<html><body><header>H</header><section>S</section></body></html>',
+        ['typography' => ['fontFamilies' => $families, 'fontSizes' => ['h1' => '64px', 'body' => '16px']]],
+    );
+
+    Decisions::fake(fn (DecisionRequest $request): array => [
+        'answers' => [
+            'font_category' => [
+                'type' => 'choice',
+                'choice' => 'sans',
+                'probabilities' => ['serif' => 0.05, 'sans' => 0.9, 'mono' => 0.02, 'display' => 0.03],
+                'confidence' => 0.9,
+            ],
+        ],
+        'usage' => ['input_tokens' => 50, 'output_tokens' => 0, 'cost' => 0.00002],
+    ]);
+
+    dispatch_sync(new MeasureDesignJob($design->id));
+
+    Decisions::assertSentCount(3);
+
+    $measured = $design->fresh()->currentCapture->measured;
+    expect($measured['unknown_fonts_unresolved'])->toHaveCount(9)
+        ->and($measured['m_font_count'])->toBe(12);
 });
 
 it('uses the 90s Ember tag timeout for tag tasks in ember-only mode', function (): void {

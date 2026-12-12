@@ -572,12 +572,24 @@ final class MeasurementService
         $classified = [];
         $unresolved = [];
         $foldImagePath = null;
+        $unknownClassifications = 0;
+        $maxUnknownClassifications = max(0, (int) config('taste.curation.max_unknown_font_classifications', 8));
 
         foreach ($rawFamilies as $family) {
             $category = $this->fontLookup->classify($family);
             $source = 'lookup';
 
+            if ($category === null && $unknownClassifications >= $maxUnknownClassifications) {
+                // Font-heavy pages (e.g. type foundries) can carry dozens of
+                // unknown families; classifying every one via AI blows the
+                // measure job timeout. Beyond the cap they stay unresolved.
+                $category = 'unknown';
+                $source = 'unresolved';
+                $unresolved[] = $family;
+            }
+
             if ($category === null) {
+                $unknownClassifications++;
                 $foldImagePath ??= CaptureService::resolveFoldPngPath($capture);
                 $resolved = $this->classifyUnknownFont($design, $family, $foldImagePath);
                 if ($resolved !== null) {

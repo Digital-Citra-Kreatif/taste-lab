@@ -345,6 +345,11 @@ return [
         // Stop starting new captures once this many designs are published.
         // <= 0 disables the cap.
         'published_cap' => (int) env('TASTE_CURATION_PUBLISHED_CAP', 300),
+        // Cap per-design AI font-classification calls during measurement:
+        // font-heavy pages (e.g. type foundries) otherwise burn dozens of
+        // calls and blow the measure job timeout. Extra unknown families
+        // are recorded as unresolved.
+        'max_unknown_font_classifications' => (int) env('TASTE_CURATION_MAX_UNKNOWN_FONT_CLASSIFICATIONS', 8),
         'min_designs_per_visual_style' => (int) env('TASTE_CURATION_MIN_PER_STYLE', 60),
         'capture_wait_ms' => (int) env('TASTE_CURATION_CAPTURE_WAIT_MS', 2500),
         'recapture_months' => (int) env('TASTE_CURATION_RECAPTURE_MONTHS', 12),
