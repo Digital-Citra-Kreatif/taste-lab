@@ -14,6 +14,7 @@ final readonly class SwipeNextResponse implements Arrayable, JsonSerializable
 {
     /**
      * @param  list<SwipeCardData>  $prefetch
+     * @param  array<string, mixed>  $telemetry
      */
     public function __construct(
         public string $sessionId,
@@ -28,6 +29,7 @@ final readonly class SwipeNextResponse implements Arrayable, JsonSerializable
         public ?SwipeCardData $card,
         public array $prefetch,
         public ?SwipeSummaryData $roundSummary = null,
+        public array $telemetry = [],
     ) {}
 
     /**
@@ -48,6 +50,7 @@ final readonly class SwipeNextResponse implements Arrayable, JsonSerializable
             'card' => $this->card?->toArray(),
             'prefetch' => array_map(static fn (SwipeCardData $card): array => $card->toArray(), $this->prefetch),
             'round_summary' => $this->roundSummary?->toArray(),
+            'telemetry' => $this->telemetry,
         ];
     }
 

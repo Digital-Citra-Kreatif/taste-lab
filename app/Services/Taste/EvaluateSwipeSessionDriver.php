@@ -9,6 +9,7 @@ use App\Enums\Taste\SwipeVerdict;
 use App\Exceptions\Taste\InvalidLifecycleTransitionException;
 use App\Models\Taste\Design;
 use App\Models\Taste\EvaluationSession;
+use App\Models\Taste\Profile;
 use App\Models\Taste\Swipe;
 use App\Models\User;
 use App\Services\Taste\Contracts\SwipeSessionDriver;
@@ -25,6 +26,7 @@ use App\Services\Taste\Data\SwipeSummaryData;
 use App\Services\Taste\Data\UndoSwipeResult;
 use App\Services\Taste\Evaluation\EngineSettingsFactory;
 use App\Services\Taste\Evaluation\FeatureSpaceBuilder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -79,6 +81,7 @@ final readonly class EvaluateSwipeSessionDriver implements SwipeSessionDriver
                 card: null,
                 prefetch: [],
                 roundSummary: null,
+                telemetry: $this->telemetry($freshSession),
             );
         }
 
@@ -128,6 +131,7 @@ final readonly class EvaluateSwipeSessionDriver implements SwipeSessionDriver
                     card: null,
                     prefetch: [],
                     roundSummary: $this->summary($freshSession),
+                    telemetry: $this->telemetry($freshSession),
                 );
             }
         }
@@ -200,6 +204,7 @@ final readonly class EvaluateSwipeSessionDriver implements SwipeSessionDriver
             card: $card,
             prefetch: $prefetch,
             roundSummary: null,
+            telemetry: $this->telemetry($updated),
         );
     }
 
@@ -425,6 +430,7 @@ final readonly class EvaluateSwipeSessionDriver implements SwipeSessionDriver
             totalSwipes: $totalSwipes,
             confidence: $this->confidenceFromArray($convergence, $minSwipes),
             profileUrl: route('sunrice.admin.taste.projects.profile', $concluded->project_id, false),
+            stopReason: $concluded->stop_reason?->value,
         );
     }
 
@@ -540,12 +546,34 @@ final readonly class EvaluateSwipeSessionDriver implements SwipeSessionDriver
             }
         }
 
+        $findings = [];
+        $openQuestion = null;
+        foreach (array_slice($chips, 0, 5) as $chip) {
+            if ($chip->kind === 'like' || $chip->kind === 'dislike') {
+                $findings[] = $chip->label;
+            } elseif ($chip->kind === 'unclear' && $openQuestion === null) {
+                $openQuestion = $chip->label.' — is that right for this brief?';
+            }
+        }
+        if (count($findings) < 2) {
+            $findings[] = sprintf('%d %s evaluated so far', $totalSwipes, $totalSwipes === 1 ? 'design' : 'designs');
+        }
+        $openQuestion ??= 'Which of these directions should we push further?';
+
+        $nonSkip = $totalSwipes - $skippedCount;
+        $nextRoundPurpose = $nonSkip >= $this->minSwipes($freshSession)
+            ? 'A draft is ready to review — or keep going to sharpen the still-unresolved groups (80-rating ceiling).'
+            : 'Probe the still-unresolved groups and confirm the settled ones.';
+
         return new SwipeSummaryData(
             round: $displayRound,
             totalSwipes: $totalSwipes,
             headline: "Here's what we're seeing so far",
             chips: array_slice($chips, 0, 5),
             skippedCount: $skippedCount,
+            findings: array_slice($findings, 0, 2),
+            openQuestion: $openQuestion,
+            nextRoundPurpose: $nextRoundPurpose,
         );
     }
 
@@ -624,6 +652,7 @@ final readonly class EvaluateSwipeSessionDriver implements SwipeSessionDriver
             converged: (bool) ($convergence['converged'] ?? false),
             reachedCap: (bool) ($convergence['capped'] ?? false),
             mixedTaste: (bool) ($convergence['mixed_taste'] ?? false),
+            stopReason: is_string($convergence['stop_reason'] ?? null) ? $convergence['stop_reason'] : null,
         );
     }
 
@@ -674,6 +703,65 @@ final readonly class EvaluateSwipeSessionDriver implements SwipeSessionDriver
     private function maxSwipes(EvaluationSession $session): int
     {
         return $this->settingsFactory->fromSession($session)->maxSwipes;
+    }
+
+    /**
+     * Server-side telemetry for the draft-at-30 flow: completion per
+     * round, skips, undos, and time from session start to first draft.
+     *
+     * @return array<string, mixed>
+     */
+    private function telemetry(EvaluationSession $session): array
+    {
+        $active = Swipe::query()
+            ->where('session_id', $session->id)
+            ->notUndone()
+            ->swipeKind()
+            ->get(['round', 'verdict']);
+
+        $perRound = [];
+        $skips = 0;
+        foreach ($active as $swipe) {
+            $roundKey = (string) $swipe->round;
+            $perRound[$roundKey] ??= ['total' => 0, 'non_skip' => 0, 'skips' => 0];
+            $perRound[$roundKey]['total']++;
+            if ($swipe->verdict === SwipeVerdict::Skip) {
+                $perRound[$roundKey]['skips']++;
+                $skips++;
+            } else {
+                $perRound[$roundKey]['non_skip']++;
+            }
+        }
+
+        $undos = Swipe::query()
+            ->where('session_id', $session->id)
+            ->undone()
+            ->swipeKind()
+            ->count();
+
+        $flags = is_array($session->flags) ? $session->flags : [];
+        $firstDraftAt = is_string($flags['first_draft_at'] ?? null) ? $flags['first_draft_at'] : null;
+        if ($firstDraftAt === null) {
+            $firstProfile = Profile::query()
+                ->where('session_id', $session->id)
+                ->orderBy('created_at')
+                ->first(['created_at']);
+            $firstDraftAt = $firstProfile?->created_at?->toIso8601String();
+        }
+
+        $secondsToFirstDraft = null;
+        if ($firstDraftAt !== null && $session->created_at !== null) {
+            $secondsToFirstDraft = max(0, (int) round(Carbon::parse($firstDraftAt)->diffInSeconds($session->created_at, absolute: true)));
+        }
+
+        return [
+            'rounds' => $perRound,
+            'skips' => $skips,
+            'undos' => $undos,
+            'non_skip_swipes' => $active->count() - $skips,
+            'first_draft_at' => $firstDraftAt,
+            'seconds_to_first_draft' => $secondsToFirstDraft,
+        ];
     }
 
     private function hideSource(EvaluationSession $session): bool

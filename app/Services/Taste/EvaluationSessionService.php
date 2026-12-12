@@ -341,6 +341,7 @@ final class EvaluationSessionService
 
             $lockedSession->status = SessionStatus::Running;
             $lockedSession->concluded_at = null;
+            $lockedSession->stop_reason = null;
             $lockedSession->flags = $flags;
             $lockedSession->save();
 

@@ -22,6 +22,7 @@ final readonly class SwipeConfidenceData implements Arrayable, JsonSerializable
         public bool $converged,
         public bool $reachedCap,
         public bool $mixedTaste,
+        public ?string $stopReason = null,
     ) {}
 
     /**
@@ -39,6 +40,7 @@ final readonly class SwipeConfidenceData implements Arrayable, JsonSerializable
             'converged' => $this->converged,
             'reached_cap' => $this->reachedCap,
             'mixed_taste' => $this->mixedTaste,
+            'stop_reason' => $this->stopReason,
         ];
     }
 

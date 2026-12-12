@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Taste;
 
 use App\Enums\Taste\SessionStatus;
+use App\Enums\Taste\SwipeKind;
 use App\Enums\Taste\SwipeVerdict;
 use App\Enums\Taste\SwipeWhyChip;
 use App\Exceptions\Taste\InvalidLifecycleTransitionException;
@@ -148,7 +149,7 @@ final class FakeSwipeSessionDriver implements SwipeSessionDriver
                 sessionStatus: $locked->status->value,
                 round: $roundData,
                 confidence: $confidence,
-                canFinish: $totalSwipes >= $minSwipes,
+                canFinish: $this->nonSkipCount($activeSwipes) >= $minSwipes,
                 canUndo: $this->canUndo($locked),
                 hideSource: $this->hideSource($locked),
                 emptyLibrary: $emptyLibrary,
@@ -206,7 +207,7 @@ final class FakeSwipeSessionDriver implements SwipeSessionDriver
                     sessionStatus: $locked->status->value,
                     round: $roundData,
                     confidence: $confidence,
-                    canFinish: $locked->status === SessionStatus::Running && $activeSwipes->count() >= $this->minSwipes($locked),
+                    canFinish: $locked->status === SessionStatus::Running && $this->nonSkipCount($activeSwipes) >= $this->minSwipes($locked),
                     canUndo: $this->canUndo($locked),
                     roundJustCompleted: $roundData->roundComplete,
                     convergedNow: false,
@@ -297,7 +298,7 @@ final class FakeSwipeSessionDriver implements SwipeSessionDriver
                 sessionStatus: $locked->status->value,
                 round: $roundData,
                 confidence: $confidence,
-                canFinish: $locked->status === SessionStatus::Running && $activeSwipes->count() >= $this->minSwipes($locked),
+                canFinish: $locked->status === SessionStatus::Running && $this->nonSkipCount($activeSwipes) >= $this->minSwipes($locked),
                 canUndo: $locked->status === SessionStatus::Running && $this->canUndo($locked),
                 roundJustCompleted: $roundData->roundComplete,
                 convergedNow: $convergedNow,
@@ -361,7 +362,7 @@ final class FakeSwipeSessionDriver implements SwipeSessionDriver
                 sessionStatus: $locked->status->value,
                 round: $roundData,
                 confidence: $confidence,
-                canFinish: $activeSwipes->count() >= $this->minSwipes($locked),
+                canFinish: $this->nonSkipCount($activeSwipes) >= $this->minSwipes($locked),
                 canUndo: false,
             );
         });
@@ -387,9 +388,9 @@ final class FakeSwipeSessionDriver implements SwipeSessionDriver
             $totalSwipes = $activeSwipes->count();
             $minSwipes = $this->minSwipes($locked);
 
-            if ($locked->status === SessionStatus::Running && $totalSwipes < $minSwipes) {
+            if ($locked->status === SessionStatus::Running && $this->nonSkipCount($activeSwipes) < $minSwipes) {
                 throw new InvalidLifecycleTransitionException(
-                    sprintf('At least %d swipes are required before finishing (currently %d).', $minSwipes, $totalSwipes),
+                    sprintf('At least %d non-skip swipes are required before finishing (currently %d).', $minSwipes, $this->nonSkipCount($activeSwipes)),
                 );
             }
 
@@ -771,6 +772,14 @@ final class FakeSwipeSessionDriver implements SwipeSessionDriver
         return $latest !== null
             && $latest->undone_at === null
             && $latest->round === $session->round;
+    }
+
+    /**
+     * @param  Collection<int, Swipe>  $swipes
+     */
+    private function nonSkipCount(Collection $swipes): int
+    {
+        return $swipes->filter(static fn (Swipe $s): bool => $s->verdict !== SwipeVerdict::Skip && $s->kind === SwipeKind::Swipe)->count();
     }
 
     private function minSwipes(EvaluationSession $session): int

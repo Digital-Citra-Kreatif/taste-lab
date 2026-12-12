@@ -29,19 +29,27 @@ final readonly class DesignItem implements Item
 
     private float $qualityScore;
 
+    /**
+     * @param  list<float>|null  $precomputedEmbedding
+     */
     public function __construct(
         private Design $design,
         FeatureSpace $space,
         Settings $settings,
         int $taxonomyVersion,
         ?string $embeddingModel = null,
+        ?FeatureVector $precomputedFeatures = null,
+        ?array $precomputedEmbedding = null,
+        ?float $precomputedQuality = null,
     ) {
-        $this->features = $this->encodeFeatures($design, $space, $settings, $taxonomyVersion);
-        $this->embedding = $this->extractImageEmbedding(
-            $design,
-            $embeddingModel ?? (string) config('taste.embeddings.model', 'google/gemini-embedding-2'),
-        );
-        $this->qualityScore = $this->extractQualityScore($design);
+        $this->features = $precomputedFeatures ?? $this->encodeFeatures($design, $space, $settings, $taxonomyVersion);
+        $this->embedding = $precomputedFeatures !== null
+            ? $precomputedEmbedding
+            : $this->extractImageEmbedding(
+                $design,
+                $embeddingModel ?? (string) config('taste.embeddings.model', 'google/gemini-embedding-2'),
+            );
+        $this->qualityScore = $precomputedQuality ?? $this->extractQualityScore($design);
     }
 
     public function id(): string

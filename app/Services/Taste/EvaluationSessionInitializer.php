@@ -25,6 +25,7 @@ use TasteLab\PreferenceEngine\Feature\FeatureSpace;
 use TasteLab\PreferenceEngine\Model\Posterior;
 use TasteLab\PreferenceEngine\Selection\ColdStart;
 use TasteLab\PreferenceEngine\Selection\SelectionPolicy;
+use TasteLab\PreferenceEngine\Selection\SelectionRole;
 use TasteLab\PreferenceEngine\Selection\Selector;
 use TasteLab\PreferenceEngine\Support\Math;
 
@@ -134,7 +135,7 @@ final readonly class EvaluationSessionInitializer implements SessionInitializer
             $policy = SelectionPolicy::fromSettings($settings, focus: $focus);
             $clusterAssignments = $this->stats->exploreClusterAssignments($settings);
 
-            $roundItems = $selector->nextRound(
+            $selected = $selector->nextRoundDetailed(
                 posterior: $posterior,
                 candidates: $candidates,
                 seen: [],
@@ -142,12 +143,18 @@ final readonly class EvaluationSessionInitializer implements SessionInitializer
                 rng: $rng,
                 clusterAssignments: $clusterAssignments,
             );
+            $roundItems = array_map(static fn ($entry): Item => $entry->item, $selected);
+            $roundRoles = [];
+            foreach ($selected as $entry) {
+                $roundRoles[$entry->item->id()] = $entry->role->value;
+            }
         }
 
         $initialReport = (new Convergence($settings))->assess($posterior, $space, []);
 
         $session->feature_space_hash = $space->hash();
         $session->posterior = $posterior->toArray();
+        $session->initial_posterior = $posterior->toArray();
         $session->round = 0;
         $session->round_queue = array_map(
             static fn (Item $item): string => $item->id(),
@@ -157,6 +164,10 @@ final readonly class EvaluationSessionInitializer implements SessionInitializer
 
         $flags = is_array($session->flags) ? $session->flags : [];
         $flags['mixed_taste'] = $initialReport->mixedTaste;
+        $flags['round_roles'] = $roundRoles ?? array_fill_keys(
+            array_map(static fn (Item $item): string => $item->id(), $roundItems),
+            SelectionRole::Explore->value,
+        );
         $session->flags = $flags;
     }
 

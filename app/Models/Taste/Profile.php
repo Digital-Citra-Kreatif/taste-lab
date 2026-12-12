@@ -27,6 +27,9 @@ use Illuminate\Support\Carbon;
  * @property bool $narrative_edited
  * @property array<string, mixed>|null $overrides
  * @property array<string, mixed>|null $effective_weights
+ * @property int|null $evidence_revision
+ * @property bool $draft_stale
+ * @property array<string, mixed>|null $claim_reviews
  * @property list<string>|null $pinned_design_ids
  * @property list<string>|null $excluded_design_ids
  * @property string|null $notes
@@ -62,6 +65,9 @@ class Profile extends Model
         'narrative_edited',
         'overrides',
         'effective_weights',
+        'evidence_revision',
+        'draft_stale',
+        'claim_reviews',
         'pinned_design_ids',
         'excluded_design_ids',
         'notes',
@@ -82,6 +88,9 @@ class Profile extends Model
             'narrative_edited' => 'boolean',
             'overrides' => 'array',
             'effective_weights' => 'array',
+            'evidence_revision' => 'integer',
+            'draft_stale' => 'boolean',
+            'claim_reviews' => 'array',
             'pinned_design_ids' => 'array',
             'excluded_design_ids' => 'array',
             'confirmed_at' => 'datetime',

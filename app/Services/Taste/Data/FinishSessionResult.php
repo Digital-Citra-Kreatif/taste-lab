@@ -19,6 +19,7 @@ final readonly class FinishSessionResult implements Arrayable, JsonSerializable
         public int $totalSwipes,
         public SwipeConfidenceData $confidence,
         public string $profileUrl,
+        public ?string $stopReason = null,
     ) {}
 
     /**
@@ -33,6 +34,7 @@ final readonly class FinishSessionResult implements Arrayable, JsonSerializable
             'total_swipes' => $this->totalSwipes,
             'confidence' => $this->confidence->toArray(),
             'profile_url' => $this->profileUrl,
+            'stop_reason' => $this->stopReason,
         ];
     }
 

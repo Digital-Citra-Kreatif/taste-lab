@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models\Taste;
 
 use App\Casts\Taste\CompressedJsonCast;
+use App\Enums\Taste\SwipeKind;
 use App\Enums\Taste\SwipeVerdict;
 use Database\Factories\Taste\SwipeFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,6 +20,13 @@ use Illuminate\Support\Carbon;
  * @property string $session_id
  * @property string|null $design_id
  * @property string|null $generation_id
+ * @property SwipeKind $kind
+ * @property int|null $evidence_sequence
+ * @property string|null $selection_role
+ * @property string|null $capture_id
+ * @property string|null $feature_space_hash
+ * @property array<string, mixed>|null $feature_vector
+ * @property int $revision_before
  * @property int $round
  * @property int $position
  * @property SwipeVerdict $verdict
@@ -45,16 +53,25 @@ class Swipe extends Model
 
     /** @var array<string, mixed> */
     protected $attributes = [
+        'kind' => SwipeKind::Swipe->value,
         'round' => 0,
         'position' => 0,
         'expanded' => false,
         'viewed_mobile' => false,
+        'revision_before' => 0,
     ];
 
     protected $fillable = [
         'session_id',
         'design_id',
         'generation_id',
+        'kind',
+        'evidence_sequence',
+        'selection_role',
+        'capture_id',
+        'feature_space_hash',
+        'feature_vector',
+        'revision_before',
         'round',
         'position',
         'verdict',
@@ -75,6 +92,10 @@ class Swipe extends Model
     protected function casts(): array
     {
         return [
+            'kind' => SwipeKind::class,
+            'evidence_sequence' => 'integer',
+            'revision_before' => 'integer',
+            'feature_vector' => CompressedJsonCast::class,
             'round' => 'integer',
             'position' => 'integer',
             'verdict' => SwipeVerdict::class,
@@ -111,6 +132,30 @@ class Swipe extends Model
     public function generation(): BelongsTo
     {
         return $this->belongsTo(Generation::class, 'generation_id');
+    }
+
+    /**
+     * @return BelongsTo<DesignCapture, $this>
+     */
+    public function capture(): BelongsTo
+    {
+        return $this->belongsTo(DesignCapture::class, 'capture_id');
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     */
+    public function scopeSwipeKind(Builder $query): void
+    {
+        $query->where('kind', SwipeKind::Swipe->value);
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     */
+    public function scopeGenerationKind(Builder $query): void
+    {
+        $query->where('kind', SwipeKind::Generation->value);
     }
 
     /**

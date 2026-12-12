@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Taste;
 
+use App\Casts\Taste\CompressedJsonCast;
 use App\Enums\Taste\SessionStartMode;
 use App\Enums\Taste\SessionStatus;
 use App\Exceptions\Taste\ActiveSessionAlreadyExistsException;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Carbon;
+use TasteLab\PreferenceEngine\Convergence\StopReason;
 
 /**
  * @property string $id
@@ -30,6 +32,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $feature_space_hash
  * @property int|null $seed
  * @property array<string, mixed>|null $posterior
+ * @property array<string, mixed>|null $initial_posterior
+ * @property int $evidence_revision
+ * @property StopReason|null $stop_reason
  * @property int $round
  * @property list<string>|null $round_queue
  * @property array<string, mixed>|null $convergence
@@ -57,6 +62,7 @@ class EvaluationSession extends Model
         'start_mode' => SessionStartMode::Blank->value,
         'taxonomy_version' => 1,
         'round' => 0,
+        'evidence_revision' => 0,
     ];
 
     protected $fillable = [
@@ -70,6 +76,9 @@ class EvaluationSession extends Model
         'feature_space_hash',
         'seed',
         'posterior',
+        'initial_posterior',
+        'evidence_revision',
+        'stop_reason',
         'round',
         'round_queue',
         'convergence',
@@ -114,6 +123,9 @@ class EvaluationSession extends Model
             'taxonomy_version' => 'integer',
             'seed' => 'integer',
             'posterior' => 'array',
+            'initial_posterior' => CompressedJsonCast::class,
+            'evidence_revision' => 'integer',
+            'stop_reason' => StopReason::class,
             'round' => 'integer',
             'round_queue' => 'array',
             'convergence' => 'array',

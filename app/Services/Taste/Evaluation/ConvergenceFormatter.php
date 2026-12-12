@@ -6,6 +6,7 @@ namespace App\Services\Taste\Evaluation;
 
 use TasteLab\PreferenceEngine\Convergence\AttributeAssessment;
 use TasteLab\PreferenceEngine\Convergence\ConvergenceReport;
+use TasteLab\PreferenceEngine\Convergence\StopReason;
 
 /**
  * Serializes preference-engine ConvergenceReport into the session JSON structure.
@@ -15,11 +16,12 @@ final class ConvergenceFormatter
     /**
      * @return array<string, mixed>
      */
-    public static function toArray(ConvergenceReport $report): array
+    public static function toArray(ConvergenceReport $report, ?StopReason $stopReason = null): array
     {
         return [
             'converged' => $report->converged,
             'capped' => $report->capped,
+            'stop_reason' => ($stopReason ?? $report->stopReason)?->value,
             'mixed_taste' => $report->mixedTaste,
             'meter' => $report->meter,
             'confidence' => $report->meter,
