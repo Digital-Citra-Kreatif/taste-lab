@@ -140,8 +140,35 @@ final class AiCallLogger
     public static function redact(string $text): string
     {
         $redacted = preg_replace('/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+\/=]+/', '[base64-image]', $text) ?? $text;
+        $redacted = preg_replace('/\bAuthorization\s*:\s*(?:Bearer|Basic)\s+\S+/i', 'Authorization: [REDACTED]', $redacted) ?? $redacted;
         $redacted = preg_replace('/\bBearer\s+[A-Za-z0-9._\-]+/i', 'Bearer [REDACTED]', $redacted) ?? $redacted;
+
+        // Signed-URL query parameters (S3/presigned/GCS style) and other
+        // credential-bearing query params: redact values, keep the URL shape.
+        $redacted = preg_replace(
+            '/([?&](?:x-amz-signature|x-amz-credential|x-amz-security-token|googleaccessid|awsaccesskeyid|signature|sig|token|access_token|refresh_token|api_key|apikey|key|secret|password|passwd|auth|expires)=)[^&\s"\'<>]*/i',
+            '$1[REDACTED]',
+            $redacted,
+        ) ?? $redacted;
+
+        // key=value / key: value credential assignments outside URLs.
+        $redacted = preg_replace(
+            '/\b(api[_-]?key|apikey|client[_-]?secret|secret|password|passwd|access[_-]?token|auth[_-]?token|refresh[_-]?token|token|sig|signature)(\s*[:=]\s*)\S+/i',
+            '$1$2[REDACTED]',
+            $redacted,
+        ) ?? $redacted;
+
+        // Common API key formats.
         $redacted = preg_replace('/\bsk-or-v1-[A-Za-z0-9]+/i', 'sk-or-v1-[REDACTED]', $redacted) ?? $redacted;
+        $redacted = preg_replace('/\bsk-ant-[A-Za-z0-9_-]+/i', 'sk-ant-[REDACTED]', $redacted) ?? $redacted;
+        $redacted = preg_replace('/\bsk-[A-Za-z0-9_-]{16,}/', 'sk-[REDACTED]', $redacted) ?? $redacted;
+        $redacted = preg_replace('/\bfc-[A-Za-z0-9_-]{8,}/', 'fc-[REDACTED]', $redacted) ?? $redacted;
+        $redacted = preg_replace('/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}/', '[REDACTED]', $redacted) ?? $redacted;
+        $redacted = preg_replace('/\bgithub_pat_[A-Za-z0-9_]{20,}/', '[REDACTED]', $redacted) ?? $redacted;
+        $redacted = preg_replace('/\bAKIA[0-9A-Z]{10,}\b/', '[REDACTED]', $redacted) ?? $redacted;
+        $redacted = preg_replace('/\bAIza[A-Za-z0-9_-]{10,}/', '[REDACTED]', $redacted) ?? $redacted;
+        $redacted = preg_replace('/\bxox[baprs]-[A-Za-z0-9-]{10,}/', '[REDACTED]', $redacted) ?? $redacted;
+        $redacted = preg_replace('/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/', '[REDACTED]', $redacted) ?? $redacted;
 
         return $redacted;
     }

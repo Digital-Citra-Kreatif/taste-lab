@@ -22,6 +22,7 @@ use App\Services\Taste\Create\Rendering\DirectionRenderer;
 use App\Services\Taste\EvaluateSwipeSessionDriver;
 use App\Services\Taste\Evaluation\LibraryStatsRepository;
 use App\Services\Taste\EvaluationSessionInitializer;
+use App\Services\Taste\PilotPreflight;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -56,6 +57,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Pilot preflight at boot: with demo mode off (TASTE_FAKE_AI=false),
+        // refuse to start when demo-provenance rows or demo accounts exist
+        // in this (real pilot) database. Skips demo mode, unmigrated schema
+        // and infrastructure console commands (see PilotPreflight).
+        $pilotPreflight = $this->app->make(PilotPreflight::class);
+
+        if ($pilotPreflight->shouldEnforceAtBoot()) {
+            $pilotPreflight->assertCleanForPilot();
+        }
+
         Gate::policy(Project::class, ProjectPolicy::class);
         Event::listen(SessionConcluded::class, QueueProfileGeneration::class);
 

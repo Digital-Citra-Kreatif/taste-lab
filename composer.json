@@ -23,7 +23,7 @@
         "spatie/browsershot": "^5.5",
         "sunrice/admin": "^0.8.15",
         "taste-lab/laravel-decisions": "^0.1",
-        "taste-lab/preference-engine": "^0.1"
+        "taste-lab/preference-engine": "^0.2"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

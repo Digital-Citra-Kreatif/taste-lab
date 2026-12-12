@@ -3,6 +3,15 @@
 use Illuminate\Support\Str;
 use Pdo\Mysql;
 
+// Demo mode (TASTE_DEMO_MODE / TASTE_FAKE_AI) uses its own SQLite file so
+// demo-seeded rows can never land in the real pilot database. An explicit
+// DB_DATABASE (e.g. :memory: in tests) always wins.
+$tasteDemoMode = (bool) env('TASTE_DEMO_MODE', false) || (bool) env('TASTE_FAKE_AI', false);
+$tasteDemoDatabase = env('TASTE_DEMO_DB_DATABASE', database_path('demo.sqlite'));
+$tasteSqliteDatabase = env('DB_DATABASE') !== null
+    ? env('DB_DATABASE')
+    : ($tasteDemoMode ? $tasteDemoDatabase : database_path('database.sqlite'));
+
 return [
 
     /*
@@ -35,7 +44,19 @@ return [
         'sqlite' => [
             'driver' => 'sqlite',
             'url' => env('DB_URL'),
-            'database' => env('DB_DATABASE', database_path('database.sqlite')),
+            'database' => $tasteSqliteDatabase,
+            'prefix' => '',
+            'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
+            'busy_timeout' => 5000,
+            'journal_mode' => 'wal',
+            'synchronous' => null,
+            'transaction_mode' => 'IMMEDIATE',
+        ],
+
+        'sqlite-demo' => [
+            'driver' => 'sqlite',
+            'url' => env('DB_DEMO_URL'),
+            'database' => $tasteDemoDatabase,
             'prefix' => '',
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
             'busy_timeout' => 5000,

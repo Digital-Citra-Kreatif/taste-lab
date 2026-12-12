@@ -8,8 +8,10 @@ use Closure;
 use TasteLab\Ai\Budgets\BudgetGuard;
 
 /**
- * Laravel queue job middleware that pauses (releases with delay) AI jobs
- * when a budget cap is reached and notifies admins (SPEC §11.4).
+ * Laravel queue job middleware that pauses AI jobs when a budget cap is
+ * reached and notifies admins (SPEC §11.4). Paused jobs get a resumable
+ * state with a retry deadline and are re-dispatched fresh, so pausing
+ * does not burn their attempts.
  */
 final readonly class EnforceAiBudget
 {
@@ -23,7 +25,7 @@ final readonly class EnforceAiBudget
     {
         $guard = app(BudgetGuard::class);
 
-        if (! $guard->releaseIfExceeded($job, $this->scopeOrTask, $this->projectId, $this->delaySeconds)) {
+        if (! $guard->pauseIfExceeded($job, $this->scopeOrTask, $this->projectId, $this->delaySeconds)) {
             return;
         }
 

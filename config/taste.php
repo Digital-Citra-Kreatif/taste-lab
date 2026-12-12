@@ -51,10 +51,20 @@ return [
 
     'fake_ai' => (bool) env('TASTE_FAKE_AI', false),
 
+    /*
+    | Demo mode (TASTE_DEMO_MODE): the offline rehearsal runs against its
+    | own SQLite database file (database/demo.sqlite), its own taste disk
+    | root (storage/app/taste-demo) and its own cache prefix, so demo rows
+    | and the demo admin can never leak into a real pilot database.
+    | TASTE_FAKE_AI=true also implies demo mode (fake clients are demo-only).
+    */
     'demo' => [
+        'enabled' => (bool) env('TASTE_DEMO_MODE', false) || (bool) env('TASTE_FAKE_AI', false),
         'admin_email' => env('TASTE_DEMO_ADMIN_EMAIL', 'admin@taste-lab.local'),
-        'admin_password' => env('TASTE_DEMO_ADMIN_PASSWORD', 'Demo-admin-123!'),
         'admin_name' => env('TASTE_DEMO_ADMIN_NAME', 'Demo Admin'),
+        // No default demo password: taste:demo:seed generates a random one,
+        // prints it once, and the account expires (see admin_expires_hours).
+        'admin_expires_hours' => (int) env('TASTE_DEMO_ADMIN_EXPIRES_HOURS', 48),
         'designs' => (int) env('TASTE_DEMO_DESIGNS', 120),
         'embedding_dims' => (int) env('TASTE_FAKE_EMBEDDING_DIMS', 32),
     ],
@@ -97,6 +107,15 @@ return [
         'retries' => (int) env('FIRECRAWL_RETRIES', 2),
         'retry_delay_ms' => (int) env('FIRECRAWL_RETRY_DELAY_MS', 1500),
         'credit_usd_estimate' => (float) env('FIRECRAWL_CREDIT_USD', 0.0),
+        // Screenshot/asset downloads are restricted to these origins
+        // (exact host or *.suffix wildcard), HTTPS + bounded redirects only.
+        'allowed_asset_hosts' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('FIRECRAWL_ASSET_HOSTS', 'firecrawl.dev,*.firecrawl.dev,*.firecrawl.test'))
+        ))),
+        'max_bytes' => (int) env('FIRECRAWL_MAX_BYTES', 25 * 1024 * 1024),
+        'max_pixels' => (int) env('FIRECRAWL_MAX_PIXELS', 60_000_000),
+        'max_redirects' => (int) env('FIRECRAWL_MAX_REDIRECTS', 3),
     ],
 
     /*
@@ -178,6 +197,11 @@ return [
         'curation_monthly_usd' => (float) env('TASTE_BUDGET_CURATION_MONTHLY_USD', 50.0),
         'project_create_usd' => (float) env('TASTE_BUDGET_PROJECT_CREATE_USD', 10.0),
         'global_daily_usd' => (float) env('TASTE_BUDGET_GLOBAL_DAILY_USD', 20.0),
+        // Estimated spend reserved atomically before each AI call (settled
+        // with the actual cost afterwards) so concurrent jobs near a cap
+        // cannot all pass before costs land. <= 0 disables reservations.
+        'estimate_usd' => (float) env('TASTE_BUDGET_ESTIMATE_USD', 0.25),
+        'reservation_ttl_minutes' => (int) env('TASTE_BUDGET_RESERVATION_TTL_MINUTES', 30),
     ],
 
     /*

@@ -9,8 +9,13 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Spatie\Permission\Traits\HasRoles;
 
+/**
+ * @property bool $is_demo
+ * @property Carbon|null $demo_expires_at
+ */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -28,6 +33,19 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_demo' => 'boolean',
+            'demo_expires_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Demo accounts (created by taste:demo:seed) carry a random password and
+     * an expiry; an expired demo account must not be usable.
+     */
+    public function isExpiredDemoAccount(): bool
+    {
+        return (bool) $this->is_demo
+            && $this->demo_expires_at !== null
+            && $this->demo_expires_at->isPast();
     }
 }

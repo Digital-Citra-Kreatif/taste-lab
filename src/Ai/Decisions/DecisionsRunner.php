@@ -52,11 +52,15 @@ class DecisionsRunner
         ?string $scope = null,
     ): DecisionsResult {
         $this->budgets->assertWithinBudget($scope ?? $task, $projectId);
+        $reservationId = $this->budgets->reserve($scope ?? $task, $projectId);
 
         $request = $this->prepareRequest($requestOrBuilder, $task, $related, $projectId, $scope);
 
         try {
             $response = Decisions::send($request);
+
+            // Cache hits spend nothing; live answers settle at their logged cost.
+            $this->budgets->settle($reservationId, $response->fromCache ? 0.0 : $response->cost());
 
             return new DecisionsResult(
                 response: $response,
@@ -64,8 +68,12 @@ class DecisionsRunner
                 fallbackModel: null,
             );
         } catch (DecisionFailoverException|DecisionResponseException $e) {
+            $this->budgets->releaseReservation($reservationId);
+
             return $this->fallbackToCheapTier($request, $task, $related, $projectId, $scope, $e->getMessage());
         } catch (DecisionHttpException $e) {
+            $this->budgets->releaseReservation($reservationId);
+
             if (! $this->isFailoverableStatus($e->statusCode)) {
                 throw $e;
             }
@@ -394,7 +402,7 @@ class DecisionsRunner
                 ? min(0.5, max(0.0, (float) $raw['confidence']))
                 : 0.5;
 
-            return new ScoreAnswer((float) $level, $probabilities, $confidence, $legend);
+            return new ScoreAnswer((float) $level, $probabilities, $confidence, $legend, $question->scaleValueForPosition((float) $level));
         }
 
         if ($question instanceof Box) {

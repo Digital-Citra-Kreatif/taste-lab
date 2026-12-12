@@ -32,7 +32,8 @@ it('creates all SPEC section 12 tables with expected columns', function () {
 });
 
 it('rolls back and re-runs all taste migrations cleanly on SQLite', function () {
-    $exitDown = Artisan::call('migrate:rollback', ['--step' => 17]);
+    // 15 original taste migrations + Create run-idempotency, demo-provenance, budget tables and evidence snapshots.
+    $exitDown = Artisan::call('migrate:rollback', ['--step' => 19]);
     expect($exitDown)->toBe(0);
 
     foreach ([

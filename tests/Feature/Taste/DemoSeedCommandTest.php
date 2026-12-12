@@ -9,7 +9,13 @@ use App\Models\Taste\DesignCapture;
 use App\Models\Taste\DesignEmbedding;
 use App\Models\Taste\Project;
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+
+beforeEach(function (): void {
+    // Demo seeding requires demo mode (its own database/disk/cache).
+    config(['taste.demo.enabled' => true]);
+});
 
 it('seeds a swipeable demo library, admin user and project without paid AI', function (): void {
     Storage::fake('taste');
@@ -49,10 +55,18 @@ it('seeds a swipeable demo library, admin user and project without paid AI', fun
     $admin = User::query()->where('email', 'demo-admin@example.test')->first();
 
     expect($admin)->not->toBeNull()
-        ->and($admin->hasRole('admin'))->toBeTrue();
+        ->and($admin->hasRole('admin'))->toBeTrue()
+        // Random expiring demo password: the supplied --admin-password is ignored.
+        ->and($admin->is_demo)->toBeTrue()
+        ->and($admin->demo_expires_at)->not->toBeNull()
+        ->and($admin->demo_expires_at->isFuture())->toBeTrue()
+        ->and(Hash::check('Demo-secret-123!', $admin->password))->toBeFalse()
+        ->and(Hash::check('Demo-admin-123!', $admin->password))->toBeFalse();
 
-    expect(Project::query()->where('name', 'Demo Pilot Project')->exists())->toBeTrue()
-        ->and(DesignCapture::query()->count())->toBe(25);
+    // Demo provenance is marked on every seeded row.
+    expect($designs->every(static fn (Design $d): bool => $d->provenance === 'demo'))->toBeTrue()
+        ->and(DesignCapture::query()->where('provenance', 'demo')->count())->toBe(25)
+        ->and(Project::query()->where('name', 'Demo Pilot Project')->first()?->provenance)->toBe('demo');
 });
 
 it('refuses to seed demo credentials in production without --force', function (): void {

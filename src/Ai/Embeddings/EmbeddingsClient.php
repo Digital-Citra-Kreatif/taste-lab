@@ -112,6 +112,7 @@ class EmbeddingsClient
         }
 
         $timeoutSeconds = $timeout ?? (int) config('taste.ai.timeout_seconds', 60);
+        $reservationId = $this->budgets->reserve($scope ?? $task, $projectId);
         $startedAt = hrtime(true);
 
         try {
@@ -173,6 +174,8 @@ class EmbeddingsClient
                 promptBody: $promptPreview,
             );
 
+            $this->budgets->settle($reservationId, $costUsd);
+
             return new EmbeddingResult(
                 vector: $vector,
                 model: $resolvedModel,
@@ -203,6 +206,8 @@ class EmbeddingsClient
                 scope: $scope,
                 promptBody: $promptPreview,
             );
+
+            $this->budgets->releaseReservation($reservationId);
 
             if ($e instanceof EmbeddingsException) {
                 throw $e;
