@@ -62,6 +62,7 @@ Defaults live in `config/taste.php`, `config/database.php`, `config/filesystems.
 |---|---|---|
 | `DB_CONNECTION` | `sqlite` | Default database driver (`sqlite` uses WAL mode, `IMMEDIATE` transactions, 5000 ms busy timeout) |
 | `QUEUE_CONNECTION` | `database` | Queue driver for curation, AI and Create jobs |
+| `TASTE_FAKE_AI` | `false` | Offline demo mode: bind deterministic fake Tier/Decisions/Embeddings clients (no paid calls). Local/demo only — the app refuses to boot with it in production |
 | `TASTE_STORAGE_DISK` | `taste` | Filesystem disk for captures and generated assets |
 | `TASTE_DISK_DRIVER` | `local` | `local` (`storage/app/taste`) or `s3` (uses `TASTE_S3_*` or `AWS_*`) |
 | `OPENROUTER_API_KEY` | — | OpenRouter API key (tiers, Decisions API, embeddings) |
@@ -115,6 +116,14 @@ php artisan taste:session:replay <session_id>
 php artisan db:seed --class=TaxonomyV1Seeder
 php artisan db:seed --class=SourcesSeeder
 
+# Offline pilot rehearsal: taxonomy, local admin (credentials printed), ~120
+# swipeable demo designs with fake-AI tags/embeddings, one demo project.
+# Requires TASTE_FAKE_AI=true in .env (see "Offline demo mode" below).
+php artisan taste:demo:seed
+
+# Full-flow browser test at 1440px + 390px (Playwright; needs the demo seed above)
+npm run test:e2e
+
 # Curation pipeline commands
 php artisan taste:curate                 # Discover & queue all active sources
 php artisan taste:capture https://...    # Capture one or more URLs directly
@@ -152,3 +161,20 @@ php artisan taste:pipeline:rerun ai --status=processing
 - **Profile generation (`App\Listeners\Taste\QueueProfileGeneration`, `App\Jobs\Taste\GenerateProfileJob`, `App\Services\Taste\Profile\*`)**: Listens to `SessionConcluded`, assembles `ProfileExporter` output, up to 8 liked (super likes first) and 5 disliked designs with PNG/JPEG fold thumbnails (never WebP), chip counts, comments, `mixed_taste` 2-cluster summaries, and the project brief, then runs `TierClient::runStructured()` on the `profile` tier with JSON-schema repair retry + failover. `ProfileGroundingChecker` enforces attribute/direction matching, copies exporter confidence, validates matching-verdict evidence IDs, logs/drops invalid items, and retries once then fails over if > 20% are dropped.
 - **Effective profile (`App\Services\Taste\EffectiveProfileService`)**: Pure `posterior ⊕ overrides` computation (`like`/`dislike` → `±strength` with variance `0.05`, `neutral` → `0`, strength slider, moodboard pin/exclude filtering) storing `effective_weights` for session inheritance (`from_project`) and Create.
 - **Review board (`/admin/taste/projects/{project}/profile`, `ProjectProfilesController`, `Taste/Projects/Profile`)**: Like · Neutral · Dislike columns with drag-and-drop overrides, strength slider and evidence modal, moodboard masonry with pin ("This is exactly it") and exclude, editable Markdown narrative (with confirmation before replacing edited text), designer notes, unclear list with *Refine these* (`EvaluateService::keepGoing()`), profile confirmation (locks version, sets `confirmed_profile_id`, project → `profiled`), and copy-on-write versioning with a diff view against the confirmed baseline.
+
+## Create Engine (SPEC §10)
+
+- **Run orchestration (`App\Services\Taste\Create\CreateRunService`, `App\Jobs\Taste\RunCreateJob`)**: From the confirmed effective profile and the liked/pinned reference pool it builds the reference set, trait map, brief+tokens, page directions (rendered to screenshots), optional generated images, and clone checks — writing progress onto the brief generation row for the review sheet to poll. Runs are capped by `taste.budgets.project_create_usd`.
+- **Reference set (`ReferenceSetSelector`)**: Greedy set cover over liked traits (pinned forced in, excluded removed), padded to the target count with the highest-scoring remaining references when coverage saturates early — a handful of strong references covering every trait must not fail the minimum-count rule.
+- **Trait map (`TraitMapBuilder`)**: Each liked trait cites the reference exhibiting it best, subject to the cap that no reference supplies more than `taste.create.reference_max_trait_share` (25%) of traits. Scarce traits (few strong exhibitors) are assigned first so generalists cannot fill their only reference's cap; trait lists that are infeasible under the cap for the selected reference count are trimmed weakest-first via `fitWithinCapacity()` and surface as uncovered traits.
+- **Brief + tokens (`CreateBriefService`)**: `create` tier structured JSON (concept, sections, typography, palette with hex roles, spacing, radius, imagery, motion, explicit bans from disliked traits, mirrored W3C-style tokens), schema-validated with a domain validator (non-empty bans when dislikes exist, 6-digit hex palette).
+- **Directions (`DirectionGenerationService`, `HtmlDirectionValidator`)**: One self-contained static HTML file per direction (inline CSS, no scripts/frameworks, Google Fonts only, real brief copy), validated in code with one repair retry. Rendered at capture viewports by `BrowsershotDirectionRenderer` (3 PNG screenshots per direction).
+- **Clone check (`CloneCheckService`)**: Image-embedding cosine of each direction fold against every reference and the library's nearest designs (configurable threshold, default 0.92), plus a Decisions near-copy/layout-similarity check against the nearest references. Failures regenerate once naming the failing reference; a second failure stays visible with warnings on the review sheet.
+- **Review sheet & exports (`/admin/taste/projects/{project}/create`, `ProjectCreateController`, `Taste/Projects/CreateRuns`)**: Per-direction screenshot beside its trait map ("type scale from A, palette from C"), clone-check results, tokens as JSON/CSS, brief as Markdown, direction ZIP export (HTML + images), and like/dislike voting on directions that feeds back into the profile as generation swipes.
+
+## Offline Demo Mode & Pilot Rehearsal (W13)
+
+- **Fake AI (`TASTE_FAKE_AI=true`)**: `TasteLab\Ai\TasteAiServiceProvider` binds `FakeTierClient`, `FakeDecisionsRunner`, and `FakeEmbeddingsClient` (`src/Ai/Fake/`) instead of the real paid clients. Outputs are deterministic (same input → same answer) and plausible: grounded demo profiles built from the exporter payload, briefs/directions synthesized from the prompt payload, coherent Decisions answers (visual-style choice agrees with its per-style Nouls, comment keywords drive group choices, quality-gate/clone-check values pass), hash-based normalized embeddings, and PNG generated images. A "Demo mode — fake AI" badge is shared to every admin page via the panel (`tasteFakeAi` Inertia prop). The provider refuses to boot in production with the flag on, and `phpunit.xml` forces it off for tests. Note: `php artisan serve` does not inherit shell-exported variables — put `TASTE_FAKE_AI=true` (and `QUEUE_CONNECTION=sync` for inline jobs) in `.env` for rehearsals.
+- **Demo seed (`php artisan taste:demo:seed`)**: Seeds taxonomy v1, sources and roles, a local admin (credentials printed, e.g. `admin@taste-lab.local` / `Demo-admin-123!`), ~120 published designs (real captures from `bakeoff/captures/` or the taste disk when present, topped up with generated compositions) run through describe/tag/embed/quality-gate using the fake clients so they are fully swipeable, and one demo project. Refuses to run in production without `--force`. Demo embeddings are stored under the configured embedding model name; after topping up real credits, overwrite them with `php artisan taste:pipeline:rerun ai --status=processing --force` plus `php artisan taste:reembed`.
+- **End-to-end browser test (`npm run test:e2e`)**: Playwright (Chromium) drives the full pilot flow at 1440px and 390px — login, create project, start evaluation, cold-start and round swipes (like, dislike, super like, why chip, comment, undo, expand, round break), finish, profile generation, board override, moodboard pin, confirm, create run, review sheet, ZIP export — saving screenshots to `docs/screenshots/e2e/`. Prerequisites: migrated DB, `taste:demo:seed`, and the `.env` demo flags above.
+- **Pilot runbook**: See [docs/pilot.md](docs/pilot.md) for clean-checkout setup, finishing the paid curator stages after a credit top-up, resuming the model bake-off (`docs/bakeoff.md`), inviting pilot users with the right roles, questions to ask them, telemetry to read afterwards (swipe counts, convergence, dwell time, profile edits), and rerunning the preference-engine simulation with tuned defaults.
