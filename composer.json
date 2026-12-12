@@ -7,18 +7,12 @@
     "license": "MIT",
     "repositories": [
         {
-            "type": "path",
-            "url": "/home/henry/Desktop/projects/preference-engine",
-            "options": {
-                "symlink": true
-            }
+            "type": "vcs",
+            "url": "https://github.com/Digital-Citra-Kreatif/preference-engine"
         },
         {
-            "type": "path",
-            "url": "/home/henry/Desktop/projects/laravel-decisions",
-            "options": {
-                "symlink": true
-            }
+            "type": "vcs",
+            "url": "https://github.com/Digital-Citra-Kreatif/laravel-decisions"
         }
     ],
     "require": {
@@ -28,8 +22,8 @@
         "laravel/tinker": "^3.0",
         "spatie/browsershot": "^5.5",
         "sunrice/admin": "^0.8.15",
-        "taste-lab/laravel-decisions": "@dev",
-        "taste-lab/preference-engine": "@dev"
+        "taste-lab/laravel-decisions": "^0.1",
+        "taste-lab/preference-engine": "^0.1"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

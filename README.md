@@ -39,12 +39,38 @@ Open `/admin` (root `/` redirects to `/admin`).
 
 ## Sibling Packages
 
-`composer.json` configures Composer path repositories for the two companion packages being built in parallel:
+The two companion packages are installed from their **private GitHub repositories** via Composer VCS repositories (see `composer.json`):
 
-- `/home/henry/Desktop/projects/preference-engine`
-- `/home/henry/Desktop/projects/laravel-decisions`
+- `taste-lab/preference-engine` — https://github.com/Digital-Citra-Kreatif/preference-engine
+- `taste-lab/laravel-decisions` — https://github.com/Digital-Citra-Kreatif/laravel-decisions
 
-Both packages (`taste-lab/laravel-decisions` and `taste-lab/preference-engine`) are required at `@dev` via Composer path repositories (switch repository `url`s to relative paths or VCS/Packagist URLs when moving out of local development).
+Both are required at **`^0.1`**, i.e. the `v0.1.0` tags cut on each repo's `main` (2026-12-12). Tags (rather than `dev-main`) keep installs reproducible: `composer.lock` pins the exact tag commits, and a fresh clone installs with a plain `composer install`. To move to a newer release, tag it in the package repo (e.g. `v0.2.0`), bump the constraint here if needed, then run `composer update taste-lab/preference-engine taste-lab/laravel-decisions` and commit the updated lock.
+
+Because both repos are private, Composer needs GitHub credentials on the machine. Either sign in with SSH keys / `gh`, or store a token in your **global** Composer config (never in this repo):
+
+```bash
+composer config --global github-oauth.github.com "$(gh auth token)"
+```
+
+### Developing a package locally
+
+The committed default is always GitHub. To work against a local checkout instead, temporarily swap the VCS repository for a path repository (and requirements back to `@dev`), update just the two packages, and **revert `composer.json`/`composer.lock` before committing**:
+
+```jsonc
+// composer.json (temporary, local only — do not commit)
+"repositories": [
+    { "type": "path", "url": "/path/to/preference-engine", "options": { "symlink": true } },
+    { "type": "path", "url": "/path/to/laravel-decisions", "options": { "symlink": true } }
+],
+// "require": { "taste-lab/preference-engine": "@dev", "taste-lab/laravel-decisions": "@dev" }
+```
+
+```bash
+composer update taste-lab/preference-engine taste-lab/laravel-decisions
+# ...work on the package...
+git restore composer.json composer.lock   # back to the GitHub defaults
+composer install                          # reinstall the tagged releases
+```
 
 ## Roles & Permissions
 

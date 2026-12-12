@@ -7,11 +7,7 @@ Owner runbook for the internal pilot: 3 internal people run real evaluations on 
 ## 1. Prerequisites
 
 - PHP 8.4+ (`pdo_sqlite`, `gd` or `imagick`, `fileinfo`, `mbstring`, `xml`, `curl`, `zip`, `bcmath`), Composer 2.8+, Node.js 22+.
-- The two sibling packages checked out locally — `composer.json` uses Composer path repositories pointing at them:
-  - `/home/henry/Desktop/projects/preference-engine`
-  - `/home/henry/Desktop/projects/laravel-decisions`
-
-  If the repos live elsewhere, edit the `repositories[].url` values in `composer.json` (or switch them to VCS URLs) before `composer install`.
+- GitHub access to the two private sibling package repos (`Digital-Citra-Kreatif/preference-engine`, `Digital-Citra-Kreatif/laravel-decisions`) — `composer.json` installs them as VCS repositories at `^0.1` (the `v0.1.0` tags), so `composer install` works from a clean clone with no local checkouts. If Composer cannot fetch them, sign in with `gh`/SSH keys or run `composer config --global github-oauth.github.com "$(gh auth token)"` (global config only — never commit a token). See "Sibling Packages" in `README.md` for temporarily developing against a local checkout.
 - API keys (in `.env`): `OPENROUTER_API_KEY` (tiers, Decisions, embeddings), `META_API_KEY` (cheap tier primary), `FIRECRAWL_API_KEY` (curation captures). Top up OpenRouter credits before the real pilot — see §4.
 
 ## 2. Setup from a clean checkout
