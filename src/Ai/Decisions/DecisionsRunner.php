@@ -275,6 +275,11 @@ class DecisionsRunner
             projectId: $projectId,
             scope: $scope,
             uncalibrated: true,
+            // Ember-only tag calls fail fast (~90s) instead of hanging to the
+            // global AI timeout (240s in the live .env), so job retries recover.
+            timeout: AiProfile::isEmberOnly() && $task === 'tag'
+                ? max(1, (int) config('taste.ai.ember_tag_timeout_seconds', 90))
+                : null,
         );
 
         $structured = $tierResponse->structured ?? [];

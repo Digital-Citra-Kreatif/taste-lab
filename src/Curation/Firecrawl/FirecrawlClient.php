@@ -8,12 +8,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use TasteLab\Ai\Budgets\BudgetGuard;
 use TasteLab\Ai\Logging\AiCallLogger;
 use TasteLab\Ai\Models\AiCall;
 use TasteLab\Curation\Exceptions\FirecrawlException;
+use TasteLab\Curation\Exceptions\InsufficientFirecrawlCreditsException;
 use Throwable;
 
 /**
@@ -53,6 +55,75 @@ JS;
         private readonly AiCallLogger $logger,
         private readonly BudgetGuard $budgets,
     ) {}
+
+    /**
+     * Remaining Firecrawl credits from GET /team/credit-usage, cached for
+     * `taste.firecrawl.credit_check_ttl_seconds`. Returns null when usage
+     * cannot be determined (no key, request failure, malformed payload) so
+     * offline/fake environments are never blocked by the credit floor.
+     */
+    public function remainingCredits(): ?int
+    {
+        $cached = Cache::get('firecrawl:remaining_credits');
+        if (is_int($cached)) {
+            return $cached;
+        }
+
+        $apiKey = (string) config('taste.firecrawl.key', '');
+        if (trim($apiKey) === '') {
+            return null;
+        }
+
+        $baseUrl = rtrim((string) config('taste.firecrawl.url', 'https://api.firecrawl.dev/v2'), '/');
+
+        try {
+            $response = Http::baseUrl($baseUrl)
+                ->withToken($apiKey)
+                ->acceptJson()
+                ->timeout(10)
+                ->get('team/credit-usage');
+        } catch (Throwable) {
+            return null;
+        }
+
+        if ($response->failed()) {
+            return null;
+        }
+
+        $remaining = $response->json('data.remainingCredits');
+        if (! is_numeric($remaining)) {
+            return null;
+        }
+
+        $remaining = (int) $remaining;
+        $ttl = max(0, (int) config('taste.firecrawl.credit_check_ttl_seconds', 180));
+        if ($ttl > 0) {
+            Cache::put('firecrawl:remaining_credits', $remaining, $ttl);
+        }
+
+        return $remaining;
+    }
+
+    /**
+     * @throws InsufficientFirecrawlCreditsException When remaining credits are
+     *                                               below the configured floor.
+     */
+    public function assertCreditsAboveFloor(): void
+    {
+        $floor = (int) config('taste.firecrawl.credit_floor', 400);
+        if ($floor <= 0) {
+            return;
+        }
+
+        $remaining = $this->remainingCredits();
+        if ($remaining === null || $remaining >= $floor) {
+            return;
+        }
+
+        throw new InsufficientFirecrawlCreditsException(
+            "Firecrawl credit floor reached: {$remaining} remaining credits is below the configured floor of {$floor}; capture stopped."
+        );
+    }
 
     /**
      * Scrape a target website for full capture (fold + full + mobile screenshots, rawHtml, branding, links).

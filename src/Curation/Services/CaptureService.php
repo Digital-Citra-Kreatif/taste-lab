@@ -32,6 +32,10 @@ final class CaptureService
             return $existing;
         }
 
+        // Credit floor: never spend Firecrawl credits below the configured
+        // floor. Unknown usage (null) does not block.
+        $this->firecrawl->assertCreditsAboveFloor();
+
         $result = $this->firecrawl->scrapeForCapture($design->url, related: $design);
 
         $foldRaw = $result->foldScreenshotSource !== null
@@ -125,7 +129,8 @@ final class CaptureService
         ];
         $capture->save();
 
-        $updates = ['current_capture_id' => $capture->id];
+        // A successful capture clears any previous permanent-failure marker.
+        $updates = ['current_capture_id' => $capture->id, 'capture_failed_at' => null];
 
         if ($design->site_name === null || trim($design->site_name) === '') {
             $updates['site_name'] = $this->deriveSiteName($design->url, $result->branding, $result->metadata);

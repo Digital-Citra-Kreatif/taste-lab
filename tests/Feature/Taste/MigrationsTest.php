@@ -9,7 +9,7 @@ it('creates all SPEC section 12 tables with expected columns', function () {
     $tables = [
         'taste_sources' => ['id', 'name', 'kind', 'config', 'active', 'last_crawled_at'],
         'taste_crawl_runs' => ['id', 'source_id', 'status', 'stats', 'started_at', 'finished_at', 'error'],
-        'taste_designs' => ['id', 'url', 'site_name', 'source_id', 'source_kind', 'status', 'duplicate_of_id', 'current_capture_id', 'description', 'headline_summary', 'quality', 'industry', 'notes', 'deleted_at'],
+        'taste_designs' => ['id', 'url', 'site_name', 'source_id', 'source_kind', 'status', 'duplicate_of_id', 'current_capture_id', 'description', 'headline_summary', 'quality', 'industry', 'notes', 'capture_failed_at', 'deleted_at'],
         'taste_design_captures' => ['id', 'design_id', 'captured_at', 'fold_path', 'full_path', 'mobile_path', 'thumb_path', 'blurhash', 'html_path', 'branding', 'measured', 'firecrawl_meta', 'full_truncated'],
         'taste_taxonomy_attributes' => ['id', 'key', 'version', 'group', 'kind', 'label', 'options', 'scale', 'jev_instructions', 'jev_criteria', 'in_preference_model', 'core', 'sort'],
         'taste_design_attributes' => ['id', 'design_id', 'capture_id', 'attribute_key', 'taxonomy_version', 'source', 'distribution', 'value', 'confidence', 'model'],
@@ -32,8 +32,8 @@ it('creates all SPEC section 12 tables with expected columns', function () {
 });
 
 it('rolls back and re-runs all taste migrations cleanly on SQLite', function () {
-    // 15 original taste migrations + Create run-idempotency, demo-provenance, budget tables and evidence snapshots.
-    $exitDown = Artisan::call('migrate:rollback', ['--step' => 19]);
+    // 15 original taste migrations + Create run-idempotency, demo-provenance, budget tables, evidence snapshots and capture-failed marker.
+    $exitDown = Artisan::call('migrate:rollback', ['--step' => 20]);
     expect($exitDown)->toBe(0);
 
     foreach ([

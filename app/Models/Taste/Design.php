@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $industry
  * @property string|null $notes
  * @property string|null $provenance
+ * @property Carbon|null $capture_failed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -64,6 +65,7 @@ class Design extends Model
         'industry',
         'notes',
         'provenance',
+        'capture_failed_at',
     ];
 
     /**
@@ -75,6 +77,7 @@ class Design extends Model
             'source_kind' => SourceKind::class,
             'status' => DesignStatus::class,
             'quality' => 'array',
+            'capture_failed_at' => 'datetime',
         ];
     }
 

@@ -132,6 +132,10 @@ final class CurationPipeline
 
     public function dispatchPipeline(Design $design, bool $forceCapture = false, bool $sync = false): void
     {
+        if ($this->shouldSkipCaptureDispatch($design, $forceCapture)) {
+            return;
+        }
+
         $jobs = [
             new CaptureDesignJob($design->id, $forceCapture),
             new MeasureDesignJob($design->id),
@@ -152,6 +156,10 @@ final class CurationPipeline
 
     public function dispatchCaptureAndMeasure(Design $design, bool $forceCapture = false, bool $sync = false): void
     {
+        if ($this->shouldSkipCaptureDispatch($design, $forceCapture)) {
+            return;
+        }
+
         $jobs = [
             new CaptureDesignJob($design->id, $forceCapture),
             new MeasureDesignJob($design->id),
@@ -341,6 +349,28 @@ final class CurationPipeline
         }
 
         return $total;
+    }
+
+    /**
+     * Do not dispatch new captures for designs that permanently failed
+     * capture, or once the published cap is reached. Designs that already
+     * have a capture (or forced re-captures) are never skipped here; the
+     * capture job itself re-checks both conditions at run time.
+     */
+    private function shouldSkipCaptureDispatch(Design $design, bool $forceCapture): bool
+    {
+        if ($forceCapture || $design->current_capture_id !== null) {
+            return false;
+        }
+
+        if ($design->capture_failed_at !== null) {
+            return true;
+        }
+
+        $cap = (int) config('taste.curation.published_cap', 300);
+
+        return $cap > 0
+            && Design::query()->where('status', DesignStatus::Published->value)->count() >= $cap;
     }
 
     /**

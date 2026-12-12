@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TasteLab\Curation;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use TasteLab\Curation\Console\CaptureCommand;
 use TasteLab\Curation\Console\CurateCommand;
@@ -45,6 +47,13 @@ final class TasteCurationServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Captures: at most ~8 Firecrawl scrapes per minute, globally.
+        // Combined with the dedicated single-worker `captures` queue this
+        // guarantees Firecrawl is never hit concurrently.
+        RateLimiter::for('firecrawl-captures', static fn (): Limit => Limit::perMinute(
+            max(1, (int) config('taste.curation.capture_rate_per_minute', 8))
+        )->by('firecrawl-captures'));
+
         if ($this->app->runningInConsole()) {
             $this->commands([
                 CurateCommand::class,

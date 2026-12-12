@@ -134,6 +134,11 @@ return [
         'max_bytes' => (int) env('FIRECRAWL_MAX_BYTES', 25 * 1024 * 1024),
         'max_pixels' => (int) env('FIRECRAWL_MAX_PIXELS', 60_000_000),
         'max_redirects' => (int) env('FIRECRAWL_MAX_REDIRECTS', 3),
+        // Stop capturing when remaining credits drop below this floor
+        // (checked via /team/credit-usage, cached for credit_check_ttl_seconds).
+        // <= 0 disables the floor. Unknown usage (API unreachable) never blocks.
+        'credit_floor' => (int) env('FIRECRAWL_CREDIT_FLOOR', 400),
+        'credit_check_ttl_seconds' => (int) env('FIRECRAWL_CREDIT_CHECK_TTL_SECONDS', 180),
     ],
 
     /*
@@ -226,6 +231,9 @@ return [
 
     'ai' => [
         'timeout_seconds' => (int) env('TASTE_AI_TIMEOUT_SECONDS', 60),
+        // Ember-only tag calls fail fast at ~90s (instead of hanging to the
+        // global timeout) so the job retry can recover. Ember profile only.
+        'ember_tag_timeout_seconds' => (int) env('TASTE_EMBER_TAG_TIMEOUT_SECONDS', 90),
         'store_prompts' => (bool) env('TASTE_AI_STORE_PROMPTS', false),
         'prompt_retention_days' => (int) env('TASTE_AI_PROMPT_RETENTION_DAYS', 14),
     ],
@@ -329,6 +337,14 @@ return [
     */
 
     'curation' => [
+        // Captures run on their own queue behind a single worker and a
+        // per-minute rate limit so Firecrawl is never hit concurrently
+        // (plan allows ~11 req/min; concurrent scrapes timed out / 429'd).
+        'capture_queue' => env('TASTE_CURATION_CAPTURE_QUEUE', 'captures'),
+        'capture_rate_per_minute' => (int) env('TASTE_CURATION_CAPTURE_RATE_PER_MINUTE', 8),
+        // Stop starting new captures once this many designs are published.
+        // <= 0 disables the cap.
+        'published_cap' => (int) env('TASTE_CURATION_PUBLISHED_CAP', 300),
         'min_designs_per_visual_style' => (int) env('TASTE_CURATION_MIN_PER_STYLE', 60),
         'capture_wait_ms' => (int) env('TASTE_CURATION_CAPTURE_WAIT_MS', 2500),
         'recapture_months' => (int) env('TASTE_CURATION_RECAPTURE_MONTHS', 12),
