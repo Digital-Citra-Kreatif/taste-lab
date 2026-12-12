@@ -36,38 +36,45 @@ Then choose a mode:
 Set these in `.env` (note: `php artisan serve`'s built-in server does not inherit shell-exported variables, so demo flags must live in `.env`, not the shell):
 
 ```dotenv
+TASTE_DEMO_MODE=true
 TASTE_FAKE_AI=true
 QUEUE_CONNECTION=sync
 ```
 
+Demo mode is fully isolated from a real pilot: it uses its own SQLite file (`database/demo.sqlite`, override with `TASTE_DEMO_DB_DATABASE`), its own taste disk root (`storage/app/taste-demo`) and its own cache prefix. The demo database/disk are disposable — delete them any time to reset the rehearsal.
+
 ```bash
+touch database/demo.sqlite
+php artisan migrate --database=sqlite-demo   # or migrate with TASTE_DEMO_MODE=true in .env
 php artisan taste:demo:seed   # taxonomy v1, local admin, ~120 swipeable designs, one demo project
 php artisan serve
 ```
 
-Log in at `/admin` with the credentials printed by the seeder (default `admin@taste-lab.local` / `Demo-admin-123!`, local only). A **"Demo mode — fake AI"** badge across the admin confirms fake clients are active. `TASTE_FAKE_AI` never works in production: the app refuses to boot with it enabled in `APP_ENV=production`, and the test suite forces it off.
+Log in at `/admin` with the credentials printed once by the seeder: a **random** demo password for `admin@taste-lab.local` that expires after `TASTE_DEMO_ADMIN_EXPIRES_HOURS` (default 48h). The seeder never touches an existing account, refuses to run outside demo mode or in production, and marks every seeded row `provenance=demo`. A **"Demo mode — fake AI"** badge across the admin confirms fake clients are active. `TASTE_FAKE_AI` never works in production: the app refuses to boot with it enabled in `APP_ENV=production`, and the test suite forces it off.
 
 With `QUEUE_CONNECTION=sync`, profile generation, comment parsing and create runs execute inline — no worker needed for the rehearsal.
 
 ### Real pilot
 
-Unset `TASTE_FAKE_AI` (or set it `false`), keep `QUEUE_CONNECTION=database`, and run a queue worker alongside the server:
+Unset `TASTE_FAKE_AI` and `TASTE_DEMO_MODE` (or set both `false`), keep `QUEUE_CONNECTION=database`, and run a queue worker alongside the server:
 
 ```bash
+php artisan taste:pilot:preflight   # must pass: no demo-provenance rows or demo accounts in this database
 php artisan serve
 php artisan queue:work
 ```
 
-Build or finish the real library first (§4), then invite the pilot users (§5).
+The preflight also runs automatically at boot with demo mode off and refuses to start if demo data is present. A pilot always starts from a **clean database import** (see §4) — never reuse the demo database or re-run real AI over demo-seeded rows. Build or finish the real library first (§4), then invite the pilot users (§5).
 
 ## 3. What the demo seed gives you
 
-`php artisan taste:demo:seed` (options: `--designs=`, `--admin-email=`, `--admin-password=`, `--project-name=`, `--skip-real-captures`, `--force`):
+`php artisan taste:demo:seed` (options: `--designs=`, `--admin-email=`, `--admin-name=`, `--project-name=`, `--skip-real-captures`; `--admin-password` and `--force` are deprecated and ignored). Demo mode only — the command refuses to run outside `TASTE_DEMO_MODE`/`TASTE_FAKE_AI` or in production:
 
 - Taxonomy v1 + sources + roles seeded.
-- An admin user (credentials printed; refuses to run in production without `--force`).
-- ~120 **published** designs: real captures from `bakeoff/captures/` (or captures already on the `taste` disk) when present on disk, topped up with generated factory designs. Every design has a capture with real PNG/JPEG screenshots, measured values, fake-AI tags, and image+text embeddings — a full swipeable library with zero paid calls.
+- A new demo admin with a **random, expiring** password (printed once). If the email already exists the command refuses and changes nothing.
+- ~120 **published** designs: real captures from `bakeoff/captures/` (or captures already on the demo disk) when present on disk, topped up with generated factory designs. Every design has a capture with real PNG/JPEG screenshots, measured values, fake-AI tags, and image+text embeddings — a full swipeable library with zero paid calls.
 - One demo project owned by the admin.
+- All seeded designs, captures and the project are marked `provenance=demo`, and the admin is flagged `is_demo` with an expiry — the pilot preflight (§2) rejects any database containing them.
 
 ## 4. After the OpenRouter top-up: finish the paid stages
 
@@ -79,17 +86,13 @@ php artisan taste:pipeline:rerun ai --status=processing
 
 Run it with `php artisan queue:work` running (or append `--sync`). It runs describe → tag → embed → quality gate for every matching design.
 
-Two important cases:
+Start the pilot from a **clean import** — never carry demo rows into it:
 
-- **Library was demo-seeded with fake AI:** fake tags/descriptions/embeddings already exist and steps without `--force` skip existing results. Use `--force` to overwrite them with real model output, and re-embed afterwards:
+- **Library was demo-seeded with fake AI:** the demo database (`database/demo.sqlite`) and demo disk (`storage/app/taste-demo`) are disposable rehearsal data. Delete them, create a fresh pilot database, migrate, and import/build the real library there. Do **not** re-run real AI with `--force` over demo-seeded rows in a pilot database: fake tags, descriptions, embeddings and synthetic designs would survive as fake evidence, and the pilot preflight will (correctly) refuse to boot on `provenance=demo` rows or the demo account anyway.
 
-  ```bash
-  php artisan taste:pipeline:rerun ai --status=processing --force
-  php artisan taste:reembed
-  ```
+The pilot path:
 
-  (Demo embeddings are stored under the configured embedding model name so demo lookups work; re-embedding replaces them with real vectors. Never mix the two in one library.)
-- **Fresh real curation:** capture first, then the same rerun command finishes the AI stages:
+- **Fresh real curation:** capture first, then the rerun command finishes the AI stages:
 
   ```bash
   php artisan taste:curate            # discover + capture + queue all stages
@@ -115,7 +118,7 @@ The W3 model bake-off (`docs/bakeoff.md`) is paused at Step 3 (20/30 sites label
    - **`designer`** for the people who will run evaluations (create projects, swipe, review profiles, run Create). This is the pilot-swiper role.
    - **`viewer`** for observers who only read projects/profiles/generations.
    - Keep **`admin`** for yourself (library, taxonomy, settings, AI logs).
-3. Passwords must satisfy the strong-password policy (12+ characters, upper+lowercase, a number and a symbol) or the user is bounced to a "choose a stronger password" screen at first login. The demo admin's default password already does.
+3. Passwords must satisfy the strong-password policy (12+ characters, upper+lowercase, a number and a symbol) or the user is bounced to a "choose a stronger password" screen at first login. (The demo admin's generated random password also satisfies it, but demo accounts expire and must never be reused for the pilot.)
 4. Each pilot user creates their own project (owner = themselves) from **Projects → New project**, with a real brief — the brief feeds the profile writer and the create engine, so a one-line brief gives thin results.
 
 ## 6. What to ask the pilot users

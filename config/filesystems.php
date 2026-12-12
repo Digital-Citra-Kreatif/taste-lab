@@ -1,5 +1,10 @@
 <?php
 
+// Demo mode (TASTE_DEMO_MODE / TASTE_FAKE_AI) stores captures under its own
+// disk root so demo assets never mix with real pilot captures.
+$tasteDemoMode = (bool) env('TASTE_DEMO_MODE', false) || (bool) env('TASTE_FAKE_AI', false);
+$tasteStorageRoot = env('TASTE_STORAGE_ROOT', $tasteDemoMode ? storage_path('app/taste-demo') : storage_path('app/taste'));
+
 return [
 
     /*
@@ -54,7 +59,7 @@ return [
             ]
             : [
                 'driver' => 'local',
-                'root' => env('TASTE_STORAGE_ROOT', storage_path('app/taste')),
+                'root' => $tasteStorageRoot,
                 'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/taste-storage',
                 'serve' => true,
                 'throw' => false,

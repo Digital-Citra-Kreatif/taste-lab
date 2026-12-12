@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property ProjectStatus $status
  * @property string|null $active_session_id
  * @property string|null $confirmed_profile_id
+ * @property string|null $provenance
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -54,6 +55,7 @@ class Project extends Model
         'status',
         'active_session_id',
         'confirmed_profile_id',
+        'provenance',
     ];
 
     /**

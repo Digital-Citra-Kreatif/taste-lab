@@ -43,8 +43,11 @@ final class RerunPipelineCommand extends Command
                 $q->where('id', $needle)->orWhere('url', $normalized);
             });
         } else {
+            // --force means "re-run regardless": it must not be silently
+            // limited by a --status filter (e.g. forcing real AI output over
+            // published demo-seeded designs). Without --force the filter applies.
             $status = $this->option('status');
-            if (is_string($status) && trim($status) !== '') {
+            if (! $force && is_string($status) && trim($status) !== '') {
                 $query->where('status', trim($status));
             }
             if (strtolower($step) !== 'capture' && strtolower($step) !== 'all') {

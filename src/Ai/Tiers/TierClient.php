@@ -26,6 +26,7 @@ use TasteLab\Ai\Budgets\BudgetGuard;
 use TasteLab\Ai\Exceptions\SchemaValidationException;
 use TasteLab\Ai\Exceptions\TierCallFailedException;
 use TasteLab\Ai\Logging\AiCallLogger;
+use TasteLab\Ai\Models\AiCall;
 use TasteLab\Ai\Support\ImageFormatConverter;
 use Throwable;
 
@@ -64,6 +65,8 @@ class TierClient
         ?string $scope = null,
     ): TierResponse {
         $this->budgets->assertWithinBudget($scope ?? $task, $projectId);
+        $reservationId = $this->budgets->reserve($scope ?? $task, $projectId);
+        $spendMarker = AiCall::query()->max('id');
 
         $timeoutSeconds = $timeout ?? (int) config('taste.ai.timeout_seconds', 60);
         $attachments = $this->resolveImages($images);
@@ -109,6 +112,8 @@ class TierClient
                     responseBody: $response->text,
                 );
 
+                $this->budgets->settle($reservationId, $this->actualSpendSince($spendMarker, $task));
+
                 return new TierResponse(
                     tier: $tier,
                     provider: $step['provider'],
@@ -143,6 +148,7 @@ class TierClient
                 );
 
                 if (! $this->isFailoverable($e)) {
+                    $this->budgets->settle($reservationId, $this->actualSpendSince($spendMarker, $task));
                     throw $e;
                 }
 
@@ -154,6 +160,8 @@ class TierClient
                 ];
             }
         }
+
+        $this->budgets->settle($reservationId, $this->actualSpendSince($spendMarker, $task));
 
         throw new TierCallFailedException($tier, $failures);
     }
@@ -182,6 +190,8 @@ class TierClient
         bool $uncalibrated = false,
     ): TierResponse {
         $this->budgets->assertWithinBudget($scope ?? $task, $projectId);
+        $reservationId = $this->budgets->reserve($scope ?? $task, $projectId);
+        $spendMarker = AiCall::query()->max('id');
 
         $timeoutSeconds = $timeout ?? (int) config('taste.ai.timeout_seconds', 60);
         $attachments = $this->resolveImages($images);
@@ -231,6 +241,8 @@ class TierClient
                         promptBody: $prompt,
                         responseBody: $response->text,
                     );
+
+                    $this->budgets->settle($reservationId, $this->actualSpendSince($spendMarker, $task));
 
                     return new TierResponse(
                         tier: $tier,
@@ -321,6 +333,8 @@ class TierClient
                         meta: ['repair_retry' => true],
                     );
 
+                    $this->budgets->settle($reservationId, $this->actualSpendSince($spendMarker, $task));
+
                     return new TierResponse(
                         tier: $tier,
                         provider: $step['provider'],
@@ -390,6 +404,7 @@ class TierClient
                 );
 
                 if (! $this->isFailoverable($e)) {
+                    $this->budgets->settle($reservationId, $this->actualSpendSince($spendMarker, $task));
                     throw $e;
                 }
 
@@ -401,6 +416,8 @@ class TierClient
                 ];
             }
         }
+
+        $this->budgets->settle($reservationId, $this->actualSpendSince($spendMarker, $task));
 
         throw new TierCallFailedException($tier, $failures);
     }
@@ -426,6 +443,8 @@ class TierClient
         string $tier = 'image',
     ): TierResponse {
         $this->budgets->assertWithinBudget($scope ?? $task, $projectId);
+        $reservationId = $this->budgets->reserve($scope ?? $task, $projectId);
+        $spendMarker = AiCall::query()->max('id');
 
         $timeoutSeconds = $timeout ?? (int) config('taste.ai.timeout_seconds', 60);
         $attachments = $this->resolveImages($images);
@@ -470,6 +489,8 @@ class TierClient
                     promptBody: $prompt,
                 );
 
+                $this->budgets->settle($reservationId, $this->actualSpendSince($spendMarker, $task));
+
                 return new TierResponse(
                     tier: $tier,
                     provider: $step['provider'],
@@ -504,6 +525,7 @@ class TierClient
                 );
 
                 if (! $this->isFailoverable($e)) {
+                    $this->budgets->settle($reservationId, $this->actualSpendSince($spendMarker, $task));
                     throw $e;
                 }
 
@@ -516,7 +538,24 @@ class TierClient
             }
         }
 
+        $this->budgets->settle($reservationId, $this->actualSpendSince($spendMarker, $task));
+
         throw new TierCallFailedException($tier, $failures);
+    }
+
+    private function actualSpendSince(mixed $spendMarker, string $task): float
+    {
+        try {
+            $query = AiCall::query()->where('task', $task);
+
+            if (is_string($spendMarker) && $spendMarker !== '') {
+                $query->where('id', '>', $spendMarker);
+            }
+
+            return (float) $query->sum('cost_usd');
+        } catch (Throwable) {
+            return 0.0;
+        }
     }
 
     /**

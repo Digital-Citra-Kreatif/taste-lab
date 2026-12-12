@@ -30,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $quality
  * @property string|null $industry
  * @property string|null $notes
+ * @property string|null $provenance
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -62,6 +63,7 @@ class Design extends Model
         'quality',
         'industry',
         'notes',
+        'provenance',
     ];
 
     /**

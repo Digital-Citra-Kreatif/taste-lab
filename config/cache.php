@@ -118,7 +118,9 @@ return [
     |
     */
 
-    'prefix' => env('CACHE_PREFIX', Str::slug((string) env('APP_NAME', 'laravel')).'-cache-'),
+    // Demo mode gets its own cache prefix (on top of its own database file)
+    // so demo cache entries can never be served to the real pilot.
+    'prefix' => env('CACHE_PREFIX', ((bool) env('TASTE_DEMO_MODE', false) || (bool) env('TASTE_FAKE_AI', false) ? 'taste-demo-' : '').Str::slug((string) env('APP_NAME', 'laravel')).'-cache-'),
 
     /*
     |--------------------------------------------------------------------------

@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $measured
  * @property array<string, mixed>|null $firecrawl_meta
  * @property bool $full_truncated
+ * @property string|null $provenance
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -56,6 +57,7 @@ class DesignCapture extends Model
         'measured',
         'firecrawl_meta',
         'full_truncated',
+        'provenance',
     ];
 
     /**

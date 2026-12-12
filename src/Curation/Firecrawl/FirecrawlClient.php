@@ -256,37 +256,86 @@ JS;
         return $results;
     }
 
+    /** @var list<string> */
+    private const array ALLOWED_IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp'];
+
     /**
      * Download an image from a Firecrawl screenshot URL or decode a data URL.
+     *
+     * Hardened against oversized/hostile assets: only allowlisted HTTPS
+     * origins (with bounded, re-validated redirects) are fetched, downloads
+     * stream to a temp file with byte and decoded-pixel limits, and the
+     * detected MIME type must be an allowed image type. Exception messages
+     * never contain query strings (signed-URL secrets).
      *
      * @throws FirecrawlException
      */
     public function downloadBinary(string $source): string
     {
         if (str_starts_with($source, 'data:')) {
-            if (preg_match('/^data:[^;]+;base64,(.+)$/s', $source, $matches) !== 1) {
-                throw new FirecrawlException('Malformed base64 screenshot data URL.');
-            }
-
-            $decoded = base64_decode(preg_replace('/\s+/', '', $matches[1]) ?? '', true);
-            if ($decoded === false || $decoded === '') {
-                throw new FirecrawlException('Failed to decode base64 screenshot data.');
-            }
-
-            return $decoded;
+            return $this->decodeDataUrl($source);
         }
 
+        $this->assertAllowedAssetUrl($source);
+
         $timeout = (int) config('taste.firecrawl.timeout_seconds', 120);
+        $maxBytes = $this->maxBytes();
+        $sink = tempnam(sys_get_temp_dir(), 'firecrawl-asset-');
+
+        if ($sink === false) {
+            throw new FirecrawlException('Could not allocate a temporary file for asset download.');
+        }
 
         try {
             /** @var Response $response */
-            $response = Http::timeout($timeout)->retry(2, 500)->get($source);
-            $response->throw();
-            $body = $response->body();
+            $response = Http::timeout($timeout)
+                ->retry(2, 500)
+                ->withOptions([
+                    'sink' => $sink,
+                    'allow_redirects' => [
+                        'max' => $this->maxRedirects(),
+                        'strict' => true,
+                        'referer' => false,
+                        'protocols' => ['https'],
+                        'on_redirect' => function ($request, $redirectResponse, $uri): void {
+                            $this->assertAllowedAssetUrl((string) $uri);
+                        },
+                        'on_headers' => function ($redirectResponse) use ($maxBytes): void {
+                            $length = $redirectResponse->getHeaderLine('Content-Length');
 
-            if ($body === '') {
-                throw new FirecrawlException("Downloaded empty screenshot body from [{$source}].");
+                            if ($length !== '' && is_numeric($length) && (int) $length > $maxBytes) {
+                                throw new FirecrawlException('Firecrawl asset exceeds the maximum download size.');
+                            }
+                        },
+                    ],
+                ])
+                ->get($source);
+
+            if ($response->failed()) {
+                throw new FirecrawlException(
+                    sprintf('Failed to download Firecrawl asset [%s] with HTTP %d.', self::sanitizeUrlForErrors($source), $response->status()),
+                    $response->status(),
+                );
             }
+
+            $size = @filesize($sink) ?: 0;
+            $body = $size > 0 ? @file_get_contents($sink) : false;
+
+            // Test fakes / handlers that ignore the sink keep the body on the response.
+            if (($body === false || $body === '') && $response->body() !== '') {
+                $body = $response->body();
+                $size = strlen($body);
+            }
+
+            if ($body === false || $body === '') {
+                throw new FirecrawlException(sprintf('Downloaded empty screenshot body from [%s].', self::sanitizeUrlForErrors($source)));
+            }
+
+            if ($size > $maxBytes) {
+                throw new FirecrawlException('Firecrawl asset exceeds the maximum download size.');
+            }
+
+            $this->assertImageLimitsFromFile($sink, $body);
 
             return $body;
         } catch (Throwable $e) {
@@ -297,11 +346,224 @@ JS;
             $status = $e instanceof RequestException ? $e->response->status() : null;
 
             throw new FirecrawlException(
-                "Failed to download Firecrawl asset [{$source}]: {$e->getMessage()}",
+                sprintf('Failed to download Firecrawl asset [%s]: %s', self::sanitizeUrlForErrors($source), self::sanitizeMessageUrls($e->getMessage())),
                 $status,
                 $e,
             );
+        } finally {
+            @unlink($sink);
         }
+    }
+
+    /**
+     * @throws FirecrawlException
+     */
+    private function decodeDataUrl(string $source): string
+    {
+        if (preg_match('/^data:([^;,]+);base64,(.+)$/s', $source, $matches) !== 1) {
+            throw new FirecrawlException('Malformed base64 screenshot data URL.');
+        }
+
+        $mime = strtolower(trim($matches[1]));
+
+        if (! in_array($mime, self::ALLOWED_IMAGE_MIMES, true)) {
+            throw new FirecrawlException(sprintf('Unsupported screenshot data URL MIME type [%s].', $mime));
+        }
+
+        $base64 = preg_replace('/\s+/', '', $matches[2]) ?? '';
+
+        // Reject oversized payloads from the encoded length before decoding.
+        $padding = strlen($base64) - strlen(rtrim($base64, '='));
+        $estimatedBytes = intdiv(strlen($base64), 4) * 3 - $padding;
+
+        if ($estimatedBytes > $this->maxBytes()) {
+            throw new FirecrawlException('Firecrawl asset exceeds the maximum download size.');
+        }
+
+        $decoded = base64_decode($base64, true);
+
+        if ($decoded === false || $decoded === '') {
+            throw new FirecrawlException('Failed to decode base64 screenshot data.');
+        }
+
+        if (strlen($decoded) > $this->maxBytes()) {
+            throw new FirecrawlException('Firecrawl asset exceeds the maximum download size.');
+        }
+
+        $this->assertImageLimitsFromString($decoded, $mime);
+
+        return $decoded;
+    }
+
+    /**
+     * @throws FirecrawlException
+     */
+    private function assertAllowedAssetUrl(string $url): void
+    {
+        $parts = parse_url($url);
+
+        if ($parts === false || ! isset($parts['scheme'], $parts['host'])) {
+            throw new FirecrawlException(sprintf('Refusing to download Firecrawl asset from invalid URL [%s].', self::sanitizeUrlForErrors($url)));
+        }
+
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            throw new FirecrawlException('Refusing to download Firecrawl asset from a URL with embedded credentials.');
+        }
+
+        if (strtolower((string) $parts['scheme']) !== 'https') {
+            throw new FirecrawlException(sprintf('Refusing to download Firecrawl asset over non-HTTPS origin [%s].', self::sanitizeUrlForErrors($url)));
+        }
+
+        if (isset($parts['port']) && (int) $parts['port'] !== 443) {
+            throw new FirecrawlException(sprintf('Refusing to download Firecrawl asset from non-standard port [%s].', self::sanitizeUrlForErrors($url)));
+        }
+
+        $host = strtolower((string) $parts['host']);
+
+        foreach ($this->allowedAssetHosts() as $pattern) {
+            if ($pattern === $host || fnmatch($pattern, $host)) {
+                return;
+            }
+        }
+
+        throw new FirecrawlException(sprintf('Refusing to download Firecrawl asset from disallowed origin [%s].', self::sanitizeUrlForErrors($url)));
+    }
+
+    /**
+     * Validate detected MIME type, dimensions and decoded-pixel count.
+     * Uses header-only inspection (getimagesize) so hostile dimensions are
+     * rejected without fully decoding the image into memory.
+     *
+     * @throws FirecrawlException
+     */
+    private function assertImageLimitsFromString(string $bytes, string $declaredMime): void
+    {
+        // Verify the actual bytes match an allowed image type, not just the claim.
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $detected = $finfo !== false ? finfo_buffer($finfo, $bytes) : false;
+
+        if ($finfo !== false) {
+            finfo_close($finfo);
+        }
+
+        if (! is_string($detected) || ! in_array($detected, self::ALLOWED_IMAGE_MIMES, true)) {
+            throw new FirecrawlException(sprintf('Downloaded asset is not an allowed image type [%s].', is_string($detected) ? $detected : 'unknown'));
+        }
+
+        $size = @getimagesizefromstring($bytes);
+
+        if ($size === false) {
+            throw new FirecrawlException('Downloaded asset is not a readable image.');
+        }
+
+        $this->assertPixelLimit((int) $size[0], (int) $size[1]);
+    }
+
+    /**
+     * File-based variant used for streamed downloads (falls back to the
+     * in-memory copy only when the sink file is unavailable, e.g. fakes).
+     *
+     * @throws FirecrawlException
+     */
+    private function assertImageLimitsFromFile(string $path, string $fallbackBytes): void
+    {
+        $size = @getimagesize($path);
+
+        if ($size === false) {
+            $this->assertImageLimitsFromString($fallbackBytes, 'image/png');
+
+            return;
+        }
+
+        $mime = strtolower((string) $size['mime']);
+
+        if (! in_array($mime, self::ALLOWED_IMAGE_MIMES, true)) {
+            throw new FirecrawlException(sprintf('Downloaded asset is not an allowed image type [%s].', $mime !== '' ? $mime : 'unknown'));
+        }
+
+        $this->assertPixelLimit((int) $size[0], (int) $size[1]);
+    }
+
+    /**
+     * @throws FirecrawlException
+     */
+    private function assertPixelLimit(int $width, int $height): void
+    {
+        $pixels = (float) $width * (float) $height;
+
+        if ($pixels > (float) $this->maxPixels()) {
+            throw new FirecrawlException(sprintf('Downloaded image dimensions %dx%d exceed the decoded-pixel limit.', $width, $height));
+        }
+    }
+
+    /** @return list<string> */
+    private function allowedAssetHosts(): array
+    {
+        $hosts = config('taste.firecrawl.allowed_asset_hosts');
+
+        if (is_array($hosts) && $hosts !== []) {
+            return array_values(array_map(static fn (mixed $host): string => strtolower(trim((string) $host)), $hosts));
+        }
+
+        return ['firecrawl.dev', '*.firecrawl.dev', '*.firecrawl.test'];
+    }
+
+    private function maxBytes(): int
+    {
+        return max(1, (int) config('taste.firecrawl.max_bytes', 25 * 1024 * 1024));
+    }
+
+    private function maxPixels(): int
+    {
+        return max(1, (int) config('taste.firecrawl.max_pixels', 60_000_000));
+    }
+
+    private function maxRedirects(): int
+    {
+        return max(0, (int) config('taste.firecrawl.max_redirects', 3));
+    }
+
+    /**
+     * Strip query string, fragment and userinfo from a URL for safe use in
+     * exception messages and logs (signed URLs carry secrets in the query).
+     */
+    public static function sanitizeUrlForErrors(string $url): string
+    {
+        if (str_starts_with($url, 'data:')) {
+            $mime = preg_match('/^data:([^;,]+)/', $url, $m) === 1 ? $m[1] : 'unknown';
+
+            return 'data:'.$mime;
+        }
+
+        $parts = parse_url($url);
+
+        if ($parts === false || ! isset($parts['host'])) {
+            return '[invalid-url]';
+        }
+
+        $safe = strtolower((string) ($parts['scheme'] ?? 'https')).'://'.strtolower((string) $parts['host']);
+
+        if (isset($parts['port'])) {
+            $safe .= ':'.(int) $parts['port'];
+        }
+
+        $safe .= (string) ($parts['path'] ?? '');
+
+        return $safe;
+    }
+
+    /**
+     * Remove query strings from any URLs embedded in free-text messages.
+     */
+    public static function sanitizeMessageUrls(string $message): string
+    {
+        $result = preg_replace_callback(
+            '/https?:\/\/[^\s"\'<>\)]+/i',
+            static fn (array $m): string => self::sanitizeUrlForErrors($m[0]),
+            $message,
+        );
+
+        return $result ?? $message;
     }
 
     /**
@@ -314,6 +576,9 @@ JS;
     {
         $this->budgets->assertWithinBudget(AiCall::SCOPE_CURATION);
 
+        // Logs/exceptions must never carry signed-URL query strings.
+        $safeTarget = self::sanitizeMessageUrls($targetLabel);
+
         $apiKey = (string) config('taste.firecrawl.key', '');
         $baseUrl = rtrim((string) config('taste.firecrawl.url', 'https://api.firecrawl.dev/v2'), '/');
         $timeout = (int) config('taste.firecrawl.timeout_seconds', 120);
@@ -324,6 +589,12 @@ JS;
         if (trim($apiKey) === '') {
             throw new FirecrawlException('FIRECRAWL_API_KEY is not configured.');
         }
+
+        $reservationId = $this->budgets->reserve(
+            AiCall::SCOPE_CURATION,
+            null,
+            $creditUsdEstimate > 0.0 ? max($creditUsdEstimate, (float) config('taste.budgets.estimate_usd', 0.25)) : null,
+        );
 
         $attempt = 0;
 
@@ -345,9 +616,9 @@ JS;
                 $json = $response->json();
 
                 if ($status >= 400 || ! is_array($json) || ($json['success'] ?? true) === false) {
-                    $message = is_array($json) && is_string($json['error'] ?? null)
+                    $message = self::sanitizeMessageUrls(is_array($json) && is_string($json['error'] ?? null)
                         ? $json['error']
-                        : "Firecrawl /{$endpoint} failed with HTTP {$status}.";
+                        : "Firecrawl /{$endpoint} failed with HTTP {$status}.");
 
                     $exception = new FirecrawlException($message, $status);
 
@@ -364,11 +635,12 @@ JS;
                         latencyMs: $latencyMs,
                         related: $related,
                         scope: AiCall::SCOPE_CURATION,
-                        promptBody: $targetLabel,
-                        meta: ['endpoint' => $endpoint, 'target' => $targetLabel],
+                        promptBody: $safeTarget,
+                        meta: ['endpoint' => $endpoint, 'target' => $safeTarget],
                     );
 
                     if (! $this->isRetryableStatus($status) || $attempt > $maxRetries) {
+                        $this->budgets->releaseReservation($reservationId);
                         throw $exception;
                     }
 
@@ -396,21 +668,24 @@ JS;
                     latencyMs: $latencyMs,
                     related: $related,
                     scope: AiCall::SCOPE_CURATION,
-                    promptBody: $targetLabel,
+                    promptBody: $safeTarget,
                     meta: [
                         'endpoint' => $endpoint,
-                        'target' => $targetLabel,
+                        'target' => $safeTarget,
                         'credits_used' => $creditsUsed,
                     ],
                 );
 
                 $json['_latency_ms'] = $latencyMs;
 
+                $this->budgets->settle($reservationId, $costUsd);
+
                 return $json;
             } catch (ConnectionException $e) {
                 $latencyMs = (int) round((hrtime(true) - $startedAt) / 1_000_000);
+                $safeMessage = self::sanitizeMessageUrls($e->getMessage());
                 $exception = new FirecrawlException(
-                    "Firecrawl /{$endpoint} connection error: {$e->getMessage()}",
+                    "Firecrawl /{$endpoint} connection error: {$safeMessage}",
                     null,
                     $e,
                 );
@@ -423,21 +698,24 @@ JS;
                     attempt: $attempt,
                     success: false,
                     errorClass: $e::class,
-                    errorMessage: $e->getMessage(),
+                    errorMessage: $safeMessage,
                     latencyMs: $latencyMs,
                     related: $related,
                     scope: AiCall::SCOPE_CURATION,
-                    promptBody: $targetLabel,
-                    meta: ['endpoint' => $endpoint, 'target' => $targetLabel],
+                    promptBody: $safeTarget,
+                    meta: ['endpoint' => $endpoint, 'target' => $safeTarget],
                 );
 
                 if ($attempt > $maxRetries) {
+                    $this->budgets->releaseReservation($reservationId);
                     throw $exception;
                 }
 
                 Sleep::for(min(30_000, $retryDelayMs * $attempt))->milliseconds();
             }
         }
+
+        $this->budgets->releaseReservation($reservationId);
 
         throw new FirecrawlException("Firecrawl /{$endpoint} failed unexpectedly.");
     }

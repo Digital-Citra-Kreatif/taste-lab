@@ -15,10 +15,12 @@ use App\Models\Taste\Project;
 use App\Models\Taste\Source;
 use App\Models\Taste\TaxonomyAttribute;
 use App\Models\User;
+use App\Services\Taste\PilotPreflight;
 use Database\Seeders\SourcesSeeder;
 use Database\Seeders\TaxonomyV1Seeder;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -41,18 +43,21 @@ use TasteLab\Curation\Services\TaggingService;
  * factory-style designs), all described/tagged/embedded/quality-gated
  * by the deterministic fake AI clients, and one demo project.
  *
- * Local/demo only: refuses to run in production unless --force.
+ * Demo mode only (TASTE_DEMO_MODE / TASTE_FAKE_AI): refuses to run outside
+ * demo mode or in production, never touches an existing account, and
+ * creates a random-password demo admin that expires. Demo rows are marked
+ * with provenance=demo so the pilot preflight can reject them.
  */
 final class DemoSeedCommand extends Command
 {
     protected $signature = 'taste:demo:seed
         {--designs= : Target number of published designs (default from taste.demo.designs)}
         {--admin-email= : Demo admin email (default from taste.demo.admin_email)}
-        {--admin-password= : Demo admin password (default from taste.demo.admin_password)}
+        {--admin-password= : Deprecated: ignored; a random expiring password is always generated}
         {--admin-name= : Demo admin display name}
         {--project-name=Demo Pilot Project : Name of the demo project}
         {--skip-real-captures : Do not import real captures found on disk}
-        {--force : Allow running in production (prints local demo credentials)}';
+        {--force : Deprecated: no longer bypasses demo-mode or production refusals}';
 
     protected $description = 'Seed taxonomy, a local admin, ~120 demo designs (real captures if present + generated) with fake-AI tags/embeddings, and one demo project.';
 
@@ -72,26 +77,46 @@ final class DemoSeedCommand extends Command
 
     public function handle(AiCallLogger $logger, SimilarityIndex $similarity): int
     {
-        if (app()->environment('production') && ! (bool) $this->option('force')) {
-            $this->error('Refusing to seed demo credentials in production. Re-run with --force only if you really mean it.');
+        if (app()->environment('production')) {
+            $this->error('Refusing to seed demo credentials in production.');
 
             return self::FAILURE;
+        }
+
+        if (! PilotPreflight::demoEnabled()) {
+            $this->error('Refusing to seed demo data outside demo mode. Set TASTE_DEMO_MODE=true (and TASTE_FAKE_AI=true) so demo uses its own database, disk and cache, then re-run.');
+
+            return self::FAILURE;
+        }
+
+        if ($this->option('admin-password')) {
+            $this->warn('The --admin-password option is deprecated and ignored: a random expiring demo password is always generated.');
         }
 
         $target = (int) ($this->option('designs') ?: config('taste.demo.designs', 120));
         $target = max(12, $target);
 
         $adminEmail = (string) ($this->option('admin-email') ?: config('taste.demo.admin_email', 'admin@taste-lab.local'));
-        $adminPassword = (string) ($this->option('admin-password') ?: config('taste.demo.admin_password', 'demo-admin-123'));
         $adminName = (string) ($this->option('admin-name') ?: config('taste.demo.admin_name', 'Demo Admin'));
         $projectName = (string) $this->option('project-name');
+
+        // Never touch an existing account: if the demo email is taken, stop
+        // before writing anything (no password reset, no role changes).
+        if (User::query()->where('email', $adminEmail)->exists()) {
+            $this->error(sprintf('Refusing to seed: an account with email [%s] already exists. Demo seeding never modifies existing accounts; choose a different --admin-email or use the demo database.', $adminEmail));
+
+            return self::FAILURE;
+        }
+
+        $adminPassword = $this->generateDemoPassword();
+        $demoExpiresAt = now()->addHours(max(1, (int) config('taste.demo.admin_expires_hours', 48)));
 
         $this->info('Seeding taxonomy v1, roles and sources...');
         (new TaxonomyV1Seeder)->run();
         (new SourcesSeeder)->run();
         app(SeedRoles::class)->handle();
 
-        $admin = $this->seedAdmin($adminEmail, $adminPassword, $adminName);
+        $admin = $this->seedAdmin($adminEmail, $adminPassword, $adminName, $demoExpiresAt);
 
         $fakeDecisions = new FakeDecisionsRunner($logger);
         $descriptionService = new DescriptionService(new FakeTierClient($logger));
@@ -163,6 +188,7 @@ final class DemoSeedCommand extends Command
             'brief' => "## Goal\nA flagship marketing site for the demo client, rehearsing the full Taste Lab pilot flow.\n\n## Pages\n- Home\n- Work\n- About\n- Contact",
             'industry' => 'agency_studio',
             'owner_id' => $admin->id,
+            'provenance' => PilotPreflight::PROVENANCE_DEMO,
         ])->save();
 
         $this->info(sprintf(
@@ -173,23 +199,47 @@ final class DemoSeedCommand extends Command
         ));
         $this->info(sprintf('Demo project: %s [%s]', $project->name, $project->id));
         $this->newLine();
-        $this->warn('Local demo credentials (never use in production):');
+        $this->warn('Local demo credentials (printed once, never use in production):');
         $this->line('  Email:    '.$adminEmail);
         $this->line('  Password: '.$adminPassword);
+        $this->line('  Expires:  '.$demoExpiresAt->toDateTimeString());
         $this->line('  URL:      /admin');
         $this->newLine();
-        $this->line('Next: set TASTE_FAKE_AI=true in .env, then run `php artisan serve` and `php artisan queue:work`.');
+        $this->line('Next: keep TASTE_DEMO_MODE=true and TASTE_FAKE_AI=true in .env (demo uses its own database/disk/cache), then run `php artisan serve` and `php artisan queue:work`.');
 
         return self::SUCCESS;
     }
 
-    private function seedAdmin(string $email, string $password, string $name): User
+    private function generateDemoPassword(): string
     {
-        $admin = User::query()->firstOrNew(['email' => $email]);
+        $upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        $lower = 'abcdefghjkmnpqrstuvwxyz';
+        $digits = '23456789';
+        $symbols = '!@#$%^&*()-_=+';
+        $pick = static fn (string $chars): string => $chars[random_int(0, strlen($chars) - 1)];
+
+        $password = $pick($upper).$pick($lower).$pick($digits).$pick($symbols);
+        $all = $upper.$lower.$digits.$symbols;
+
+        for ($i = 0; $i < 24; $i++) {
+            $password .= $pick($all);
+        }
+
+        return str_shuffle($password);
+    }
+
+    private function seedAdmin(string $email, string $password, string $name, Carbon $expiresAt): User
+    {
+        // Caller has already verified the email is unused; always create a
+        // fresh expiring demo account, never reuse or reset an existing one.
+        $admin = new User;
         $admin->forceFill([
             'name' => $name,
+            'email' => $email,
             'password' => Hash::make($password),
             'email_verified_at' => now(),
+            'is_demo' => true,
+            'demo_expires_at' => $expiresAt,
         ])->save();
 
         if (! $admin->hasRole('admin')) {
@@ -342,6 +392,7 @@ final class DemoSeedCommand extends Command
             'status' => DesignStatus::Processing,
             'duplicate_of_id' => null,
             'notes' => 'demo-seed:'.$slug,
+            'provenance' => PilotPreflight::PROVENANCE_DEMO,
             'deleted_at' => null,
         ]);
 
@@ -475,6 +526,7 @@ final class DemoSeedCommand extends Command
                 'statusCode' => 200,
             ],
             'full_truncated' => false,
+            'provenance' => PilotPreflight::PROVENANCE_DEMO,
         ])->save();
 
         return $capture;
