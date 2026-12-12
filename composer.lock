@@ -7010,16 +7010,16 @@
         },
         {
             "name": "taste-lab/laravel-decisions",
-            "version": "v0.1.0",
+            "version": "v0.1.1",
             "source": {
                 "type": "git",
-                "url": "git@github.com:Digital-Citra-Kreatif/laravel-decisions.git",
-                "reference": "ae2bf1d8f5d4c8370b764cbf26434886480e30a0"
+                "url": "https://github.com/Digital-Citra-Kreatif/laravel-decisions.git",
+                "reference": "824d4ceb69420f4e4d81a8c2742e2e9f324090fc"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Digital-Citra-Kreatif/laravel-decisions/zipball/ae2bf1d8f5d4c8370b764cbf26434886480e30a0",
-                "reference": "ae2bf1d8f5d4c8370b764cbf26434886480e30a0",
+                "url": "https://api.github.com/repos/Digital-Citra-Kreatif/laravel-decisions/zipball/824d4ceb69420f4e4d81a8c2742e2e9f324090fc",
+                "reference": "824d4ceb69420f4e4d81a8c2742e2e9f324090fc",
                 "shasum": ""
             },
             "require": {
@@ -7086,10 +7086,10 @@
                 "typesafe"
             ],
             "support": {
-                "source": "https://github.com/Digital-Citra-Kreatif/laravel-decisions/tree/v0.1.0",
+                "source": "https://github.com/Digital-Citra-Kreatif/laravel-decisions/tree/v0.1.1",
                 "issues": "https://github.com/Digital-Citra-Kreatif/laravel-decisions/issues"
             },
-            "time": "2026-12-11T15:49:11+00:00"
+            "time": "2026-12-12T06:27:36+00:00"
         },
         {
             "name": "taste-lab/preference-engine",
