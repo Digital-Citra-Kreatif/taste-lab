@@ -127,9 +127,13 @@ return [
         'credit_usd_estimate' => (float) env('FIRECRAWL_CREDIT_USD', 0.0),
         // Screenshot/asset downloads are restricted to these origins
         // (exact host or *.suffix wildcard), HTTPS + bounded redirects only.
+        // Firecrawl serves scrape screenshots from
+        // storage.googleapis.com/firecrawl-scrape-media/... in addition to
+        // *.firecrawl.dev, so that host must be allowed or every capture
+        // fails at the download step (after burning a scrape credit).
         'allowed_asset_hosts' => array_values(array_filter(array_map(
             'trim',
-            explode(',', (string) env('FIRECRAWL_ASSET_HOSTS', 'firecrawl.dev,*.firecrawl.dev,*.firecrawl.test'))
+            explode(',', (string) env('FIRECRAWL_ASSET_HOSTS', 'firecrawl.dev,*.firecrawl.dev,*.firecrawl.test,storage.googleapis.com'))
         ))),
         'max_bytes' => (int) env('FIRECRAWL_MAX_BYTES', 25 * 1024 * 1024),
         'max_pixels' => (int) env('FIRECRAWL_MAX_PIXELS', 60_000_000),
